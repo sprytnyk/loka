@@ -157,8 +157,8 @@ func TestSendTargetFlags(t *testing.T) {
 	if code != -1 || o.device != "my laptop" {
 		t.Fatalf("--device: got %+v, exit code %d", o, code)
 	}
-	o, code = parse([]string{"s", "--stdin", "--id", "K7M4Q2VN"}, io.Discard, io.Discard)
-	if code != -1 || o.deviceID != "K7M4Q2VN" || !o.fromStdin {
+	o, code = parse([]string{"s", "--stdin", "--id", "red-fox"}, io.Discard, io.Discard)
+	if code != -1 || o.deviceID != "red-fox" || !o.fromStdin {
 		t.Fatalf("--id: got %+v, exit code %d", o, code)
 	}
 }
@@ -185,9 +185,12 @@ func TestRememberedTargetFollowsIdentity(t *testing.T) {
 	if err != nil || byName != laptop {
 		t.Fatalf("lookup by name got %+v, %v", byName, err)
 	}
-	byID, err := rememberedTarget(devices, "", "k7m4q2vn")
+	byID, err := rememberedTarget(devices, "", strings.ToUpper(trust.Nickname(laptop.ID)))
 	if err != nil || byID != laptop {
-		t.Fatalf("lookup by short ID got %+v, %v", byID, err)
+		t.Fatalf("lookup by nickname got %+v, %v", byID, err)
+	}
+	if byFullID, err := rememberedTarget(devices, "", laptop.ID); err != nil || byFullID != laptop {
+		t.Fatalf("lookup by full ID got %+v, %v", byFullID, err)
 	}
 	// The Mac takes the first row and advertises the laptop's name and old address.
 	other := network.Peer{ID: mac.ID, Name: laptop.Name, Host: "192.0.2.10", Port: 45873}
@@ -199,9 +202,9 @@ func TestRememberedTargetFollowsIdentity(t *testing.T) {
 	if peer, err := onlineTarget([]network.Peer{other, returned}, byID); err != nil || peer != returned {
 		t.Fatalf("online laptop resolved to %+v, %v", peer, err)
 	}
-	devices = append(devices, trust.Device{ID: "K7M4Q2VNOTHER", Name: laptop.Name})
-	if _, err := rememberedTarget(devices, "", "K7M4Q2VN"); err == nil {
-		t.Error("short ID matched multiple remembered devices")
+	devices = append(devices, trust.Device{ID: laptop.ID, Name: laptop.Name})
+	if _, err := rememberedTarget(devices, "", trust.Nickname(laptop.ID)); err == nil {
+		t.Error("nickname matched multiple remembered devices")
 	}
 	if _, err := rememberedTarget(devices, laptop.Name, ""); err == nil {
 		t.Error("name matched multiple remembered devices")
@@ -592,6 +595,7 @@ func TestSendTextFromStdin(t *testing.T) {
 	if c := <-sendCode; c != 0 {
 		t.Fatalf("send exited %d, output %q", c, sent.String())
 	}
+
 	stopReceiving()
 	if c := <-receiveCode; c != 0 {
 		t.Fatalf("receive exited %d, output %q", c, received.String())
@@ -790,12 +794,18 @@ func TestForgetCommand(t *testing.T) {
 	if code := run(context.Background(), []string{"forget", "a"}, nil, &out, &out); code != 0 || out.String() != "Forgot old laptop.\n" {
 		t.Fatalf("got %d %q", code, out.String())
 	}
+	// So does its nickname, as loka devices shows it.
+	store.Remember(trust.Device{ID: "c", Name: "phone", Fingerprint: "c"})
+	out.Reset()
+	if code := run(context.Background(), []string{"forget", trust.Nickname("c")}, nil, &out, &out); code != 0 || out.String() != "Forgot phone.\n" {
+		t.Fatalf("forget by nickname: got %d %q", code, out.String())
+	}
 	devices, _ := store.Devices()
 	ids := map[string]bool{}
 	for _, d := range devices {
 		ids[d.ID] = true
 	}
-	if ids["a"] || !ids["b"] {
+	if ids["a"] || !ids["b"] || ids["c"] {
 		t.Fatalf("left %+v", devices)
 	}
 	store.Remember(trust.Device{ID: "a", Name: "old laptop", Fingerprint: "a"})
@@ -835,7 +845,7 @@ func TestDevicesChecksRememberedCertificates(t *testing.T) {
 	t.Cleanup(func() { store.Forget(func(d trust.Device) bool { return d.ID == other.ID }) })
 
 	store.Remember(trust.Device{ID: other.ID, Name: "desk", Fingerprint: other.Fingerprint()})
-	if got := rememberedLabel(ctx, store, p); got != "  (remembered, ID "+shortDeviceID(other.ID)+")" {
+	if got := rememberedLabel(ctx, store, p); got != "  (remembered, ID "+trust.Nickname(other.ID)+")" {
 		t.Fatalf("matching certificate: %q", got)
 	}
 	posing := p

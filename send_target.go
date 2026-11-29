@@ -52,11 +52,6 @@ func sendTarget(ctx context.Context, o options, store *trust.Store, stdin io.Rea
 	return choosePeer(ctx, peers, stdin, stdout)
 }
 
-// Short IDs come from the full identity and stay the same across scans and renames.
-func shortDeviceID(id string) string {
-	return id[:min(8, len(id))]
-}
-
 func rememberedTarget(devices []trust.Device, name, id string) (trust.Device, error) {
 	var target trust.Device
 	selector, value := "name", name
@@ -66,7 +61,7 @@ func rememberedTarget(devices []trust.Device, name, id string) (trust.Device, er
 	for _, device := range devices {
 		match := device.Name == name
 		if id != "" {
-			match = device.ID == id || strings.EqualFold(shortDeviceID(device.ID), id)
+			match = trust.MatchesID(device.ID, id)
 		}
 		if !match {
 			continue
@@ -88,7 +83,7 @@ func onlineTarget(peers []network.Peer, target trust.Device) (network.Peer, erro
 			return peer, nil
 		}
 	}
-	return network.Peer{}, fmt.Errorf("could not find %q with ID %q on the local network. Open Loka on that device and try again", target.Name, shortDeviceID(target.ID))
+	return network.Peer{}, fmt.Errorf("could not find %q with ID %q on the local network. Open Loka on that device and try again", target.Name, trust.Nickname(target.ID))
 }
 
 func choosePeer(ctx context.Context, peers []network.Peer, stdin io.Reader, stdout io.Writer) (network.Peer, error) {

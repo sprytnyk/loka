@@ -320,9 +320,9 @@ func sendCommand(ctx context.Context, o options, stdin io.Reader, stdout io.Writ
 	}
 	if v.NewDevice && peer.ID != "" {
 		devices, _ := store.Devices()
-		id := shortDeviceID(peer.ID)
+		id := trust.Nickname(peer.ID)
 		if device, err := rememberedTarget(devices, "", id); err == nil && device.ID == peer.ID {
-			fmt.Fprintf(stdout, "Use --id %s to send to %s again.\n", displayPeerName(id), name)
+			fmt.Fprintf(stdout, "Use --id %s to send to %s again.\n", id, name)
 		}
 	}
 	return nil
@@ -690,20 +690,20 @@ func rememberedLabel(ctx context.Context, store *trust.Store, p network.Peer) st
 	}
 	conn.Close()
 	if shown == p.ID && standing == trust.Known {
-		return "  (remembered, ID " + displayPeerName(shortDeviceID(p.ID)) + ")"
+		return "  (remembered, ID " + trust.Nickname(p.ID) + ")"
 	}
 	return "  (not the remembered device: another device may be posing as it)"
 }
 
-// forgetCommand forgets the remembered device with this ID, or every one
-// with this name, so a new certificate of theirs is trusted on the next
-// transfer.
+// forgetCommand forgets the remembered device with this ID or nickname, or
+// every one with this name, so a new certificate of theirs is trusted on
+// the next transfer.
 func forgetCommand(nameOrID string, stdout io.Writer) error {
 	store, err := openTrust()
 	if err != nil {
 		return err
 	}
-	forgotten, err := store.Forget(func(d trust.Device) bool { return d.ID == nameOrID || d.Name == nameOrID })
+	forgotten, err := store.Forget(func(d trust.Device) bool { return d.Name == nameOrID || trust.MatchesID(d.ID, nameOrID) })
 	if err != nil {
 		return err
 	}
