@@ -104,6 +104,14 @@ func TestParse(t *testing.T) {
 		code    int
 	}{
 		{nil, "serve", nil, "", -1},
+		{[]string{"me"}, "me", nil, "", -1},
+		{[]string{"me", "extra"}, "", nil, "", 2},
+		{[]string{"s", "a", "--to", "h"}, "send", []string{"a"}, "h", -1},
+		{[]string{"s", "--stdin", "--to", "h"}, "send", nil, "h", -1},
+		{[]string{"s"}, "", nil, "", 2},
+		{[]string{"r"}, "receive", nil, "", -1},
+		{[]string{"r", "extra"}, "", nil, "", 2},
+		{[]string{"r", "--stdin"}, "", nil, "", 2},
 		{[]string{"send", "a", "--to", "h", "b"}, "send", []string{"a", "b"}, "h", -1},
 		{[]string{"--to=h", "send", "a"}, "send", []string{"a"}, "h", -1},
 		{[]string{"send", "--stdin", "--to", "h"}, "send", nil, "h", -1},
@@ -115,7 +123,13 @@ func TestParse(t *testing.T) {
 		{[]string{"--version"}, "", nil, "", -1},
 		{[]string{"-h"}, "", nil, "", 0},
 		{[]string{"file.txt"}, "", nil, "", 2},
-		{[]string{"send", "a"}, "", nil, "", 2},
+		{[]string{"s", "a"}, "send", []string{"a"}, "", -1},
+		{[]string{"s", "a", "--to="}, "", nil, "", 2},
+		{[]string{"s", "a", "--id="}, "", nil, "", 2},
+		{[]string{"s", "a", "--id", "ABC", "--device", "laptop"}, "", nil, "", 2},
+		{[]string{"s", "a", "--device", "laptop", "--to", "h"}, "", nil, "", 2},
+		{[]string{"s", "a", "--peer-port", "45000"}, "", nil, "", 2},
+		{[]string{"devices", "--id", "ABC"}, "", nil, "", 2},
 		{[]string{"share"}, "", nil, "", 2},
 		{[]string{"devices", "x"}, "", nil, "", 2},
 		{[]string{"forget", "my laptop"}, "forget", []string{"my laptop"}, "", -1},
@@ -129,6 +143,62 @@ func TestParse(t *testing.T) {
 		if code != c.code || code == -1 && (o.command != c.command || !slices.Equal(o.paths, c.paths) || o.to != c.to) {
 			t.Errorf("%q: got %q %q to=%q code %d", c.args, o.command, o.paths, o.to, code)
 		}
+	}
+}
+
+func TestSendTargetFlags(t *testing.T) {
+	o, code := parse([]string{"s", "file", "--device", "my laptop"}, io.Discard, io.Discard)
+	if code != -1 || o.device != "my laptop" {
+		t.Fatalf("--device: got %+v, exit code %d", o, code)
+	}
+	o, code = parse([]string{"s", "--stdin", "--id", "K7M4Q2VN"}, io.Discard, io.Discard)
+	if code != -1 || o.deviceID != "K7M4Q2VN" || !o.fromStdin {
+		t.Fatalf("--id: got %+v, exit code %d", o, code)
+	}
+}
+
+func TestChoosePeer(t *testing.T) {
+	peers := []network.Peer{{ID: "laptop"}, {ID: "mac"}}
+	var out bytes.Buffer
+	peer, err := choosePeer(t.Context(), peers, strings.NewReader("0\n3\n2\n"), &out)
+	if err != nil || peer.ID != "mac" || strings.Count(out.String(), "Enter a number from 1 to 2.") != 2 {
+		t.Fatalf("got peer %+v, error %v, output %q", peer, err, out.String())
+	}
+	for _, input := range []string{"q\n", ""} {
+		if peer, err := choosePeer(t.Context(), peers, strings.NewReader(input), io.Discard); err == nil || peer.ID != "" {
+			t.Errorf("input %q: got peer %+v, error %v", input, peer, err)
+		}
+	}
+}
+
+func TestRememberedTargetFollowsIdentity(t *testing.T) {
+	laptop := trust.Device{ID: "K7M4Q2VNLAPTOP", Name: "my laptop"}
+	mac := trust.Device{ID: "PRB52SM6MAC", Name: "mac"}
+	devices := []trust.Device{laptop, mac}
+	byName, err := rememberedTarget(devices, laptop.Name, "")
+	if err != nil || byName != laptop {
+		t.Fatalf("lookup by name got %+v, %v", byName, err)
+	}
+	byID, err := rememberedTarget(devices, "", "k7m4q2vn")
+	if err != nil || byID != laptop {
+		t.Fatalf("lookup by short ID got %+v, %v", byID, err)
+	}
+	// The Mac takes the first row and advertises the laptop's name and old address.
+	other := network.Peer{ID: mac.ID, Name: laptop.Name, Host: "192.0.2.10", Port: 45873}
+	if peer, err := onlineTarget([]network.Peer{other}, byID); err == nil || peer.ID != "" {
+		t.Fatalf("offline laptop resolved to %+v, %v", peer, err)
+	}
+	// The laptop comes back with a new name, address and port.
+	returned := network.Peer{ID: laptop.ID, Name: "renamed", Host: "192.0.2.11", Port: 45000}
+	if peer, err := onlineTarget([]network.Peer{other, returned}, byID); err != nil || peer != returned {
+		t.Fatalf("online laptop resolved to %+v, %v", peer, err)
+	}
+	devices = append(devices, trust.Device{ID: "K7M4Q2VNOTHER", Name: laptop.Name})
+	if _, err := rememberedTarget(devices, "", "K7M4Q2VN"); err == nil {
+		t.Error("short ID matched multiple remembered devices")
+	}
+	if _, err := rememberedTarget(devices, laptop.Name, ""); err == nil {
+		t.Error("name matched multiple remembered devices")
 	}
 }
 
@@ -162,7 +232,7 @@ func TestHelpAndErrorColours(t *testing.T) {
 		t.Setenv("NO_COLOR", c.noColor)
 		t.Setenv("FORCE_COLOR", c.forceColor)
 		var help, usageErr bytes.Buffer
-		run(context.Background(), []string{"-h"}, nil, &help, &help)
+		run(context.Background(), []string{"serve", "-h"}, nil, &help, &help)
 		run(context.Background(), []string{"bogus"}, nil, &usageErr, &usageErr)
 		colored := strings.Contains(help.String(), "\x1b[1;34musage:\x1b[0m") &&
 			strings.Contains(help.String(), "\x1b[1;36m--port\x1b[0m \x1b[1;33mPORT\x1b[0m") &&
@@ -214,16 +284,96 @@ func TestHelpGoesToStdout(t *testing.T) {
 	if code := run(context.Background(), []string{"--help"}, nil, &stdout, &stderr); code != 0 || !strings.HasPrefix(stdout.String(), "usage:") || stderr.Len() != 0 {
 		t.Fatalf("got %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
+	if !strings.Contains(stdout.String(), "me") || !strings.Contains(stdout.String(), "Show this device's name and local addresses.") {
+		t.Fatalf("help is missing me command: %q", stdout.String())
+	}
 	stdout.Reset()
 	if code := run(context.Background(), []string{"--bogus"}, nil, &stdout, &stderr); code != 2 || stdout.Len() != 0 || stderr.Len() == 0 {
 		t.Fatalf("got %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
 }
 
+func TestHelpListsCommandOptions(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	const sendUsage = "send [options] (PATH... | --stdin)"
+	sendFlags := []string{"--device NAME", "--id ID", "--peer-port PORT", "--stdin", "--to ADDRESS"}
+	for _, tc := range []struct {
+		args  []string
+		usage string
+		flags []string
+	}{
+		{[]string{"-h"}, "[command] [options]", []string{"-v, --version"}},
+		{[]string{"s", "-h"}, sendUsage, sendFlags},
+		{[]string{"--to=example", "send", "file", "--help"}, sendUsage, sendFlags},
+		{[]string{"r", "--help"}, "receive [options]", []string{"--port PORT"}},
+		{[]string{"serve", "-h"}, "serve [options]", []string{"--no-browser", "--port PORT"}},
+		{[]string{"share", "-h"}, "share [options] PATH...", []string{"--address ADDRESS", "--port PORT"}},
+		{[]string{"devices", "-h"}, "devices [options]", nil},
+		{[]string{"me", "-h"}, "me [options]", nil},
+		{[]string{"forget", "-h"}, "forget [options] NAME|ID", nil},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := run(t.Context(), tc.args, nil, &stdout, &stderr)
+			if code != 0 || stderr.Len() != 0 {
+				t.Fatalf("exit code %d, stderr %q", code, stderr.String())
+			}
+			help := stdout.String()
+			if !strings.HasPrefix(help, "usage: loka "+tc.usage+"\n") {
+				t.Fatalf("wrong usage in %q", help)
+			}
+			_, options, found := strings.Cut(help, "\noptions:\n")
+			if !found {
+				t.Fatalf("options missing from %q", help)
+			}
+			var flags []string
+			for line := range strings.Lines(options) {
+				flag, _, _ := strings.Cut(strings.TrimSpace(line), "  ")
+				flags = append(flags, flag)
+			}
+			if want := append([]string{"-h, --help"}, tc.flags...); !slices.Equal(flags, want) {
+				t.Errorf("flags %q, want %q", flags, want)
+			}
+		})
+	}
+}
+
+func TestHelpUsageErrorNamesCommand(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, args := range [][]string{{"s"}, {"s", "--bogus"}} {
+		var stdout, stderr bytes.Buffer
+		code := run(t.Context(), args, nil, &stdout, &stderr)
+		if code != 2 || stdout.Len() != 0 || !strings.HasPrefix(stderr.String(), "usage: loka send [options] (PATH... | --stdin)\n") {
+			t.Errorf("%q: exit code %d, stdout %q, stderr %q", args, code, stdout.String(), stderr.String())
+		}
+	}
+}
+
+func TestMe(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		addresses []string
+		want      string
+	}{
+		{"two addresses", []string{"192.0.2.10", "192.0.2.11"}, "laptop\n192.0.2.10\n192.0.2.11\n"},
+		{"no addresses", nil, "laptop\nNo local addresses found.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			printMe(&out, "laptop", tc.addresses)
+			if out.String() != tc.want {
+				t.Fatalf("got %q, want %q", out.String(), tc.want)
+			}
+		})
+	}
+}
+
 func TestVersionFlag(t *testing.T) {
-	var out bytes.Buffer
-	if code := run(context.Background(), []string{"--version"}, nil, &out, &out); code != 0 || out.String() != "loka dev\n" {
-		t.Fatalf("got %d %q", code, out.String())
+	for _, flag := range []string{"-v", "--version"} {
+		var out bytes.Buffer
+		if code := run(t.Context(), []string{flag}, nil, &out, &out); code != 0 || out.String() != "loka dev\n" {
+			t.Errorf("%s: got %d %q", flag, code, out.String())
+		}
 	}
 }
 
@@ -679,18 +829,18 @@ func TestDevicesChecksRememberedCertificates(t *testing.T) {
 	t.Cleanup(func() { store.Forget(func(d trust.Device) bool { return d.ID == other.ID }) })
 
 	store.Remember(trust.Device{ID: other.ID, Name: "desk", Fingerprint: other.Fingerprint()})
-	if got := rememberedLabel(store, p); got != "  (remembered)" {
+	if got := rememberedLabel(ctx, store, p); got != "  (remembered, ID "+shortDeviceID(other.ID)+")" {
 		t.Fatalf("matching certificate: %q", got)
 	}
 	posing := p
 	posing.ID = "the ID of another remembered device"
 	store.Remember(trust.Device{ID: posing.ID, Name: "laptop", Fingerprint: "its certificate"})
-	if got := rememberedLabel(store, posing); !strings.Contains(got, "posing") {
+	if got := rememberedLabel(ctx, store, posing); !strings.Contains(got, "posing") {
 		t.Fatalf("another device's ID: %q", got)
 	}
 	store.Forget(func(d trust.Device) bool { return d.ID == posing.ID })
 	stop()
-	if got := rememberedLabel(store, p); !strings.Contains(got, "could not check") {
+	if got := rememberedLabel(t.Context(), store, p); !strings.Contains(got, "could not check") {
 		t.Fatalf("unreachable: %q", got)
 	}
 }

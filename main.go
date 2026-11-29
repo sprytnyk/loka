@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	"unicode"
@@ -45,6 +44,8 @@ type options struct {
 	command     string
 	paths       []string
 	to, address string
+	device      string
+	deviceID    string
 	port        int
 	peerPort    int
 	noBrowser   bool
@@ -71,6 +72,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		err = receiveCommand(ctx, o, stdin, stdout)
 	case "devices":
 		err = devicesCommand(ctx, stdout)
+	case "me":
+		printMe(stdout, hostname(), network.LocalAddresses())
 	case "share":
 		err = shareCommand(ctx, o, stdout)
 	case "forget":
@@ -83,6 +86,16 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return 0
 }
 
+func printMe(w io.Writer, name string, addresses []string) {
+	fmt.Fprintln(w, name)
+	if len(addresses) == 0 {
+		fmt.Fprintln(w, "No local addresses found.")
+	}
+	for _, address := range addresses {
+		fmt.Fprintln(w, address)
+	}
+}
+
 // parse reads the command line. Options may come before or after paths.
 // Help goes to stdout and errors to stderr. It returns a code of 0 or more
 // when Loka should exit with it; an empty command means print the version.
@@ -90,22 +103,27 @@ func parse(args []string, stdout, stderr io.Writer) (options, int) {
 	var o options
 	fs := flag.NewFlagSet("loka", flag.ContinueOnError)
 	fs.SetOutput(io.Discard) // help and errors are printed below
-	fs.StringVar(&o.to, "to", "", "address of the device to send to")
-	fs.StringVar(&o.address, "address", "", "local address to put in a share link (default: every local address)")
-	fs.IntVar(&o.port, "port", network.DefaultPort, "port to listen on, 0 for any free port")
-	fs.IntVar(&o.peerPort, "peer-port", network.DefaultPort, "receiver port for send")
+	fs.StringVar(&o.to, "to", "", "receiver address")
+	fs.StringVar(&o.device, "device", "", "remembered device name")
+	fs.StringVar(&o.deviceID, "id", "", "remembered device ID from 'loka devices'")
+	fs.StringVar(&o.address, "address", "", "local address for the share link (default: all local addresses)")
+	fs.IntVar(&o.port, "port", network.DefaultPort, "listening port, or 0 to pick a free port")
+	fs.IntVar(&o.peerPort, "peer-port", network.DefaultPort, "receiver port when using --to")
 	fs.BoolVar(&o.noBrowser, "no-browser", false, "do not open the browser")
 	fs.BoolVar(&o.fromStdin, "stdin", false, "send text read from standard input")
-	showVersion := fs.Bool("version", false, "print the version and exit")
+	const versionHelp = "print the version and exit"
+	showVersion := fs.Bool("version", false, versionHelp)
+	fs.BoolVar(showVersion, "v", false, versionHelp)
 
 	var positional []string
 	for {
 		if err := fs.Parse(args); err != nil {
+			cmd := findCommand(positional)
 			if errors.Is(err, flag.ErrHelp) {
-				printHelp(stdout, fs)
+				printHelp(stdout, fs, cmd)
 				return o, 0
 			}
-			printUsageError(stderr, err.Error())
+			printUsageError(stderr, cmd, err.Error())
 			return o, 2
 		}
 		rest := fs.Args()
@@ -123,13 +141,22 @@ func parse(args []string, stdout, stderr io.Writer) (options, int) {
 	}
 
 	o.command = "serve"
-	named := len(positional) > 0 && isCommand(positional[0])
-	if named {
-		o.command, positional = positional[0], positional[1:]
+	cmd := findCommand(positional)
+	if cmd != nil {
+		o.command, positional = cmd.name, positional[1:]
 	}
 	o.paths = positional
+	provided := map[string]bool{}
+	destinations := 0
+	fs.Visit(func(f *flag.Flag) {
+		provided[f.Name] = true
+		switch f.Name {
+		case "to", "device", "id":
+			destinations++
+		}
+	})
 	fail := func(format string, a ...any) (options, int) {
-		printUsageError(stderr, fmt.Sprintf(format, a...))
+		printUsageError(stderr, cmd, fmt.Sprintf(format, a...))
 		return o, 2
 	}
 	switch {
@@ -139,15 +166,31 @@ func parse(args []string, stdout, stderr io.Writer) (options, int) {
 		return fail("--peer-port must be between 1 and 65535")
 	case o.fromStdin && o.command != "send":
 		return fail("--stdin is only for send")
-	case o.command == "send" && (o.to == "" || !o.fromStdin && len(o.paths) == 0):
-		return fail("send needs --to ADDRESS and either paths or --stdin")
+	case provided["device"] && o.command != "send":
+		return fail("--device is only for send")
+	case provided["id"] && o.command != "send":
+		return fail("--id is only for send")
+	case o.command == "send" && destinations > 1:
+		return fail("use only one of --to ADDRESS, --device NAME and --id ID")
+	case o.command == "send" && provided["to"] && o.to == "":
+		return fail("--to needs an address")
+	case provided["device"] && o.device == "":
+		return fail("--device needs a name")
+	case provided["id"] && o.deviceID == "":
+		return fail("--id needs an ID")
+	case o.command == "send" && provided["peer-port"] && o.to == "":
+		return fail("--peer-port requires --to ADDRESS")
+	case o.command == "send" && !o.fromStdin && len(o.paths) == 0:
+		return fail("send needs paths or --stdin")
 	case o.fromStdin && len(o.paths) > 0:
 		return fail("send takes either paths or --stdin")
+	case o.fromStdin && destinations == 0:
+		return fail("--stdin requires --to ADDRESS, --device NAME or --id ID")
 	case o.command == "share" && len(o.paths) == 0:
 		return fail("share needs one or more paths")
 	case o.command == "forget" && len(o.paths) != 1:
 		return fail("forget needs the name or ID of one device")
-	case !named && len(o.paths) > 0:
+	case cmd == nil && len(o.paths) > 0:
 		return fail("unknown command %q", o.paths[0])
 	case o.command != "send" && o.command != "share" && o.command != "forget" && len(o.paths) > 0:
 		return fail("%s takes no paths", o.command)
@@ -231,32 +274,50 @@ func serve(ctx context.Context, o options, stdout io.Writer) error {
 }
 
 func sendCommand(ctx context.Context, o options, stdin io.Reader, stdout io.Writer) error {
-	var t *transfer.Transfer
 	var entries []transfer.Entry
+	var items []string
+	var size int64
+	var text string
+	var err error
 	if o.fromStdin {
-		text, err := readTextInput(stdin)
-		if err != nil {
-			return err
-		}
-		t = transfer.NewText(transfer.Outgoing, o.to, text, transfer.Pairing)
+		text, err = readTextInput(stdin)
 	} else {
-		files, items, size, err := transfer.Collect(o.paths)
-		if err != nil {
-			return err
-		}
-		entries = files
-		t = transfer.New(transfer.Outgoing, o.to, items, size, transfer.Pairing)
+		entries, items, size, err = transfer.Collect(o.paths)
+	}
+	if err != nil {
+		return err
 	}
 	store, err := openTrust()
 	if err != nil {
 		return err
 	}
-	go func() { t.Finish(server.SendTo(t, entries, store, hostname(), o.to, o.peerPort, "")) }()
+	peer, err := sendTarget(ctx, o, store, stdin, stdout)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	name := displayPeerName(peer.Name)
+	var t *transfer.Transfer
+	if o.fromStdin {
+		t = transfer.NewText(transfer.Outgoing, name, text, transfer.Pairing)
+	} else {
+		t = transfer.New(transfer.Outgoing, name, items, size, transfer.Pairing)
+	}
 	stop := context.AfterFunc(ctx, t.Stop)
 	defer stop()
+	go func() { t.Finish(server.SendTo(t, entries, store, hostname(), peer.Host, peer.Port, peer.ID)) }()
 	v := follow(context.Background(), t, stdout)
 	if v.Status != transfer.Complete {
 		return errors.New(cmp.Or(v.Error, string(v.Status)))
+	}
+	if v.NewDevice && peer.ID != "" {
+		devices, _ := store.Devices()
+		id := shortDeviceID(peer.ID)
+		if device, err := rememberedTarget(devices, "", id); err == nil && device.ID == peer.ID {
+			fmt.Fprintf(stdout, "Use --id %s to send to %s again.\n", displayPeerName(id), name)
+		}
 	}
 	return nil
 }
@@ -587,41 +648,25 @@ func firstWaiting(s *server.Server) *transfer.Transfer {
 }
 
 func devicesCommand(ctx context.Context, stdout io.Writer) error {
-	d := network.New(network.Announcement{ID: transfer.RandomToken(16)})
-	ctx, cancel := context.WithTimeout(ctx, 2*network.AnnounceEvery)
-	defer cancel()
-	d.Listen(ctx)
-	peers, problem := d.List()
-	if problem != "" {
-		return errors.New(problem)
+	peers, err := discoverPeers(ctx, transfer.RandomToken(16))
+	if err != nil {
+		return err
 	}
 	if len(peers) == 0 {
 		fmt.Fprintln(stdout, "No devices found.")
+		return nil
 	}
-	labels := make([]string, len(peers))
-	if store, err := openTrust(); err == nil {
-		remembered := map[string]bool{}
-		devices, _ := store.Devices()
-		for _, d := range devices {
-			remembered[d.ID] = true
-		}
-		var wg sync.WaitGroup
-		for i, p := range peers {
-			if remembered[p.ID] {
-				wg.Go(func() { labels[i] = rememberedLabel(store, p) })
-			}
-		}
-		wg.Wait()
-	}
+	store, _ := openTrust()
+	labels := peerLabels(ctx, store, peers)
 	for i, p := range peers {
-		fmt.Fprintf(stdout, "%s  %s:%d%s\n", p.Name, p.Host, p.Port, labels[i])
+		printPeer(stdout, p, labels[i])
 	}
 	return nil
 }
 
 // rememberedLabel connects to a device that announces a remembered ID, as
 // anyone can, and labels it by the certificate it shows.
-func rememberedLabel(store *trust.Store, p network.Peer) string {
+func rememberedLabel(ctx context.Context, store *trust.Store, p network.Peer) string {
 	var standing trust.Standing
 	var shown string
 	config := store.ClientConfig(func(id, fingerprint string) error {
@@ -631,7 +676,7 @@ func rememberedLabel(store *trust.Store, p network.Peer) string {
 		return err
 	})
 	dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 2 * time.Second}, Config: config}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(p.Host, strconv.Itoa(p.Port)))
 	if err != nil {
@@ -639,7 +684,7 @@ func rememberedLabel(store *trust.Store, p network.Peer) string {
 	}
 	conn.Close()
 	if shown == p.ID && standing == trust.Known {
-		return "  (remembered)"
+		return "  (remembered, ID " + displayPeerName(shortDeviceID(p.ID)) + ")"
 	}
 	return "  (not the remembered device: another device may be posing as it)"
 }
