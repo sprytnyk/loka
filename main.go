@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -146,30 +147,35 @@ func parse(args []string, stdout, stderr io.Writer) (options, int) {
 		o.command, positional = cmd.name, positional[1:]
 	}
 	o.paths = positional
+	fail := func(format string, a ...any) (options, int) {
+		printUsageError(stderr, cmd, fmt.Sprintf(format, a...))
+		return o, 2
+	}
+	allowed := commands[0].flags // serve
+	if cmd != nil {
+		allowed = cmd.flags
+	}
 	provided := map[string]bool{}
 	destinations := 0
+	var unknown string
 	fs.Visit(func(f *flag.Flag) {
 		provided[f.Name] = true
 		switch f.Name {
 		case "to", "device", "id":
 			destinations++
 		}
+		if !slices.Contains(allowed, f.Name) && unknown == "" {
+			unknown = f.Name
+		}
 	})
-	fail := func(format string, a ...any) (options, int) {
-		printUsageError(stderr, cmd, fmt.Sprintf(format, a...))
-		return o, 2
+	if unknown != "" {
+		return fail("%s takes no --%s option", o.command, unknown)
 	}
 	switch {
 	case o.port < 0 || o.port > 65535:
 		return fail("--port must be between 0 and 65535")
 	case o.peerPort < 1 || o.peerPort > 65535:
 		return fail("--peer-port must be between 1 and 65535")
-	case o.fromStdin && o.command != "send":
-		return fail("--stdin is only for send")
-	case provided["device"] && o.command != "send":
-		return fail("--device is only for send")
-	case provided["id"] && o.command != "send":
-		return fail("--id is only for send")
 	case o.command == "send" && destinations > 1:
 		return fail("use only one of --to ADDRESS, --device NAME and --id ID")
 	case o.command == "send" && provided["to"] && o.to == "":
