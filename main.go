@@ -414,7 +414,7 @@ func receiveCommand(ctx context.Context, o options, stdin io.Reader, stdout io.W
 	p := colorFor(stdout)
 	served := make(chan error, 1)
 	go func() { served <- s.Serve(ctx, ln) }()
-	fmt.Fprintf(stdout, "Loka %s is waiting for transfers on port %d (Ctrl+C to stop)\n", version, port)
+	fmt.Fprintf(stdout, "Loka %s is waiting for transfers on port %d (Ctrl+C to stop)\n\n", version, port)
 	if addresses := network.LocalAddresses(); len(addresses) > 0 {
 		fmt.Fprintln(stdout, "To send from a phone, open this in its browser:")
 		printLinks(stdout, s.Trust, addresses, port, "/#r="+s.ReceiveToken)
@@ -764,17 +764,19 @@ func hostURL(scheme, address string, port int, path string) string {
 func printLinks(stdout io.Writer, store *trust.Store, addresses []string, port int, path string) {
 	f, ok := stdout.(*os.File)
 	codes := ok && isTerminal(f)
-	for _, address := range addresses {
+	for i, address := range addresses {
+		if i > 0 {
+			fmt.Fprintln(stdout)
+		}
 		link := hostURL("http", address, port, path)
 		if code, err := qr.Encode(link); codes && err == nil {
 			fmt.Fprint(stdout, code.Text())
 		}
 		fmt.Fprintln(stdout, link)
-	}
-	fmt.Fprintln(stdout, "Safer, once the phone has Loka's certificate:")
-	for _, address := range addresses {
+		fmt.Fprintln(stdout, "Safer, once the phone has Loka's certificate:")
 		fmt.Fprintln(stdout, hostURL("https", address, port, path))
 	}
+	fmt.Fprintln(stdout)
 	fingerprint := strings.Fields(store.FingerprintText())
 	fmt.Fprintf(stdout, "Loka's certificate fingerprint (SHA-256):\n%s\n%s\n",
 		strings.Join(fingerprint[:16], " "), strings.Join(fingerprint[16:], " "))

@@ -103,7 +103,7 @@ dialog{width:calc(100% - 32px);max-width:480px;border:1px solid var(--line);bord
 a.button{display:inline-block;text-decoration:none}
 #security-note{display:flex;width:fit-content;max-width:100%;align-items:flex-start;gap:8px;margin:18px 0 0;padding:6px 14px 6px 11px;background:var(--soft);border:1px solid var(--soft-line);border-radius:14px;color:var(--label);font-size:13px}#security-note svg{flex:none;width:15px;height:15px;margin-top:2px;color:var(--icon);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 [data-mode=phone] #security-note,[data-mode=check] #security-note,[data-mode=text] #security-note,[data-mode=phone] #help,[data-mode=check] #help,[data-mode=text] #help{display:none}
-#help-dialog{max-width:560px}#help-dialog h3{margin:18px 0 0;color:var(--strong);font-size:14px;font-weight:650}#help-dialog h3+p{margin-top:4px}.fingerprint{margin:6px 0 0;padding:9px 11px;background:var(--item);border:1px solid var(--line);border-radius:10px;color:var(--strong);font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+#help-dialog{max-width:560px}#help-dialog h3{margin:18px 0 0;color:var(--strong);font-size:14px;font-weight:650}#help-dialog h3+p{margin-top:4px}.fingerprint{margin:6px 0 0;padding:9px 11px;background:var(--item);border:1px solid var(--line);border-radius:10px;color:var(--strong);font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 #check ol{margin:8px 0 0;padding-inline-start:22px;color:var(--label);font-size:15px;line-height:1.65}#check li+li{margin-top:4px}#check details{margin-top:14px;font-size:16px}#check summary{cursor:pointer;font-weight:600;color:var(--strong)}#check p{font-size:16px;line-height:1.6}#check .card-heading p{font-size:15px}#check-status:empty{display:none}#check .card-heading{align-items:center}#check-untrusted>p:first-child{margin-top:0}
 .visually-hidden{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 label.button{display:inline-block}
@@ -1384,7 +1384,8 @@ $('close-qr-dialog').onclick = () => $('qr-dialog').close();
 // own page shows it: a phone gets its page the way it gets the
 // certificate, so someone who swaps one could swap both.
 if (mode === 'desktop') {
-  $('ca-fingerprint').textContent = caFingerprint.toUpperCase().match(/../g).join(' ');
+  const bytes = caFingerprint.toUpperCase().match(/../g);
+  $('ca-fingerprint').textContent = [bytes.slice(0, 16).join(' '), bytes.slice(16).join(' ')].join('\n');
 } else {
   $('ca-fingerprint').hidden = true;
   $('help-check').dataset.i18n = 'helpCheckPhone';
