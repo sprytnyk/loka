@@ -385,8 +385,9 @@
               <li>
                 Run <code>loka s holiday.mp4</code> and pick a device by number. The number
                 applies to the list on screen. After a successful send to a new device, Loka
-                prints its short ID. Use <code>loka s holiday.mp4 --id K7M4Q2VN</code> to send
-                to it again.
+                prints its ID, two words like <code>red-fox</code>. Use
+                <code>loka s holiday.mp4 --id red-fox</code> to send to it again without
+                searching the network.
               </li>
               <li>
                 Use <code>--device NAME</code> to send to a remembered device by name or
@@ -394,7 +395,7 @@
                 use <code>--stdin</code> with <code>--id</code>, <code>--device</code> or <code>--to</code>.
               </li>
               <li>
-                <code>loka devices</code> lists devices on the same network and shows short IDs
+                <code>loka devices</code> lists devices on the same network and shows the IDs
                 for remembered devices after checking their certificates. <code>loka me</code>
                 shows your device's name and local addresses.
               </li>

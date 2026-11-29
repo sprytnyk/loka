@@ -162,7 +162,7 @@ loka receive
 loka devices
 loka me
 loka s /path/to/file
-loka s /path/to/file --id K7M4Q2VN
+loka s /path/to/file --id red-fox
 loka s /path/to/file --device my-laptop
 loka send --to 192.0.2.10 /path/to/file /path/to/directory
 printf '%s' 'Hello' | loka send --to 192.0.2.10 --stdin
@@ -179,20 +179,23 @@ loka forget my-laptop
   certificate fingerprint. After receiving files, it prints their saved
   names, including any names changed to avoid overwriting an existing file.
 - `devices` lists devices running Loka on the same network. It checks each
-  remembered device's certificate before showing its short ID.
+  remembered device's certificate before showing its ID, two words like
+  `red-fox`.
 - `me` shows this device's name and local addresses.
 - `s` and `r` are shortcuts for `send` and `receive`.
 - `send` lists devices on the local network. Enter the number beside the
   device you want. The number applies only to that list. When you send to a
-  new device from the list, Loka prints its short ID after the transfer.
+  new device from the list, Loka prints its ID after the transfer.
   Use `--id ID` or `--device NAME` to send to a remembered device, or
-  `--to ADDRESS` if you know the address. With `--stdin`, specify the
+  `--to ADDRESS` if you know the address. With `--id` or `--device`, Loka
+  sends straight to the address where that device last took a transfer. It
+  searches the network only if the device no longer answers there. With `--stdin`, specify the
   destination using one of these flags.
 - `share` prints HTTP and HTTPS links and a QR code for each local address.
   It also prints the certificate's fingerprint and a `curl` command. The
   links work until you press Ctrl+C. Use `--address` to print links for just
   one address.
-- `forget` removes a device from the remembered list.
+- `forget` removes a device from the remembered list, by its name or ID.
 
 The `curl` command uses `-k` because curl doesn't trust Loka's certificate by
 default. The `--pinnedpubkey` option checks that the server presents the
