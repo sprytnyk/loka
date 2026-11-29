@@ -110,12 +110,19 @@
 ·········································
 ·········································`.replaceAll("·", " ");
   const SCRIPT = [
+    { cmd: "loka me" },
+    { out: "Workstation" },
+    { out: "192.0.2.20" },
     { cmd: "loka devices" },
-    { out: "Studio Laptop  192.0.2.21:45873  (remembered)" },
     { out: "Living Room PC  192.0.2.22:45873" },
-    { cmd: "loka send --to 192.0.2.22 ~/Videos/holiday.mp4" },
+    { out: "Studio Laptop  192.0.2.21:45873  (remembered, ID B4V7MC2P)" },
+    { cmd: "loka s holiday.mp4" },
+    { out: "Searching for devices on the local network..." },
+    { out: "  1. Living Room PC  192.0.2.22:45873" },
+    { out: "  2. Studio Laptop  192.0.2.21:45873  (remembered, ID B4V7MC2P)" },
+    { out: "Enter a device number or q to cancel: 1" },
     { progress: ["pairing: 0%"] },
-    { out: "192.0.2.22 is a new device, not seen before. Make sure it's the one you meant." },
+    { out: "Living Room PC is a new device, not seen before. Make sure it's the one you meant." },
     { pairingCode: "482 913" },
     {
       progress: [
@@ -127,6 +134,7 @@
         "complete: 100% at 312.4 Mbps in 6s",
       ],
     },
+    { out: "Use --id K7M4Q2VN to send to Living Room PC again." },
     { cmd: "loka share ~/Documents/itinerary.pdf" },
     { out: "Open this on a phone or in a browser:" },
     { qr: QR },

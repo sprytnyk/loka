@@ -160,6 +160,10 @@ in the terminal.
 ```sh
 loka receive
 loka devices
+loka me
+loka s /path/to/file
+loka s /path/to/file --id K7M4Q2VN
+loka s /path/to/file --device my-laptop
 loka send --to 192.0.2.10 /path/to/file /path/to/directory
 printf '%s' 'Hello' | loka send --to 192.0.2.10 --stdin
 loka share /path/to/file
@@ -174,9 +178,16 @@ loka forget my-laptop
   `receive` prints the phone link, its QR code, the HTTPS link and Loka's
   certificate fingerprint. After receiving files, it prints their saved
   names, including any names changed to avoid overwriting an existing file.
-- `devices` lists devices running Loka on the same network. It marks a device
-  as remembered only when it shows the certificate Loka knows for it.
-- `send` takes the receiver's address. Use `--stdin` to pipe in UTF-8 text.
+- `devices` lists devices running Loka on the same network. It checks each
+  remembered device's certificate before showing its short ID.
+- `me` shows this device's name and local addresses.
+- `s` and `r` are shortcuts for `send` and `receive`.
+- `send` lists devices on the local network. Enter the number beside the
+  device you want. The number applies only to that list. When you send to a
+  new device from the list, Loka prints its short ID after the transfer.
+  Use `--id ID` or `--device NAME` to send to a remembered device, or
+  `--to ADDRESS` if you know the address. With `--stdin`, specify the
+  destination using one of these flags.
 - `share` prints HTTP and HTTPS links and a QR code for each local address.
   It also prints the certificate's fingerprint and a `curl` command. The
   links work until you press Ctrl+C. Use `--address` to print links for just
@@ -187,7 +198,9 @@ The `curl` command uses `-k` because curl doesn't trust Loka's certificate by
 default. The `--pinnedpubkey` option checks that the server presents the
 expected public key before curl sends the link.
 
-Run `loka -h` for all options and `loka --version` for the version.
+Run `loka -h` to list commands. For a command's options, run
+`loka COMMAND -h`, for example `loka s -h`. Use `loka -v` or `loka --version`
+to print the version.
 If the default port is busy, `loka --port 0` picks a free port automatically.
 You can also choose a port, for example with `loka --port 45000`.
 Transfer status, help and errors are in colour in a terminal. Set `NO_COLOR=1` to turn that off.

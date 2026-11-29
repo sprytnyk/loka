@@ -382,21 +382,38 @@
               <h2>Terminal commands</h2>
             </div>
             <ul>
-              <li><code>loka devices</code> lists devices running Loka on the same network and marks the ones it remembers.</li>
               <li>
-                <code>loka send</code> sends files and directories to an address.
-                Pipe in text with <code>--stdin</code>.
+                Run <code>loka s holiday.mp4</code> and pick a device by number. The number
+                applies to the list on screen. After a successful send to a new device, Loka
+                prints its short ID. Use <code>loka s holiday.mp4 --id K7M4Q2VN</code> to send
+                to it again.
               </li>
               <li>
-                <code>loka receive</code> asks where to save files and prints incoming text.
+                Use <code>--device NAME</code> to send to a remembered device by name or
+                <code>--to ADDRESS</code> to give its address. To pipe in text,
+                use <code>--stdin</code> with <code>--id</code>, <code>--device</code> or <code>--to</code>.
+              </li>
+              <li>
+                <code>loka devices</code> lists devices on the same network and shows short IDs
+                for remembered devices after checking their certificates. <code>loka me</code>
+                shows your device's name and local addresses.
+              </li>
+              <li>
+                Run <code>loka r</code> or <code>loka receive</code> to receive files and text.
+                Loka asks where to save files and prints incoming text.
                 Press Enter to use the current directory the first time or the last destination after that.
                 Enter <code>n</code> to decline a file.
                 On your phone, scan the QR code from the terminal and choose <strong>Text</strong>.
               </li>
               <li>
-                <code>loka share</code> prints a link and its QR code. It also prints a
-                <code>curl</code> command that stops if another device answers.
+                <code>loka share</code> prints an HTTP link, its QR code and an HTTPS link for
+                each local address. It also prints a <code>curl</code> command that stops
+                if another device answers.
                 The link works until you press Ctrl+C.
+              </li>
+              <li>
+                <code>loka -h</code> lists commands. Run <code>loka COMMAND -h</code> for
+                its options, for example <code>loka s -h</code>. <code>loka -v</code> prints the version.
               </li>
             </ul>
           </div>
@@ -405,7 +422,7 @@
               <span>Terminal</span>
               <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
             </div>
-            <div class="screen" data-terminal aria-label="Loka in a terminal listing devices, sending a file and sharing a link"></div>
+            <div class="screen" data-terminal aria-label="Loka in a terminal picking a device by number, sending a file and sharing a link"></div>
           </div>
         </div>
       </section>
@@ -559,6 +576,7 @@
               <p>
                 The certificate only covers local network addresses, so someone can't use it
                 to pose as a website. Loka leaves the computer's trusted certificates alone.
+                Open Loka's help on the computer to see the fingerprint in two rows.
                 The <a href="https://github.com/sprytnyk/loka#safety">README</a> shows how to
                 check the certificate's fingerprint before you trust it.
               </p>
@@ -644,6 +662,6 @@
       </div>
     </footer>
 
-    <script src="assets/site.js?v=terminal-progress-1"></script>
+    <script src="assets/site.js?v=terminal-picker-1"></script>
   </body>
 </html>
