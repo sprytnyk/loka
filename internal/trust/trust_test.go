@@ -143,7 +143,7 @@ func TestTrustFirstThenRefuseAChange(t *testing.T) {
 func TestForgetByNameDropsEveryMatch(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
-	for _, d := range []Device{{"1", "laptop", "a"}, {"2", "laptop", "b"}, {"3", "phone", "c"}} {
+	for _, d := range []Device{{ID: "1", Name: "laptop", Fingerprint: "a"}, {ID: "2", Name: "laptop", Fingerprint: "b"}, {ID: "3", Name: "phone", Fingerprint: "c"}} {
 		if err := s.Remember(d); err != nil {
 			t.Fatal(err)
 		}

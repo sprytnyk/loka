@@ -57,6 +57,7 @@ func SendTo(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, 
 		t.MarkNewDevice()
 	}
 	device := receiver.device(cmp.Or(truncate(reply.Name, 255), host))
+	device.Host, device.Port = host, port
 	tellReceiver := sync.OnceFunc(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

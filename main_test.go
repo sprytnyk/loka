@@ -596,13 +596,49 @@ func TestSendTextFromStdin(t *testing.T) {
 		t.Fatalf("send exited %d, output %q", c, sent.String())
 	}
 
+	// By nickname, it goes straight to the remembered address without
+	// searching the network, which wouldn't find a receiver on loopback.
+	store, err := openTrust()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, _, sendCode = runLoka(t, strings.NewReader("by nickname"), "send", "--stdin", "--id", trust.Nickname(store.ID))
+	received.wait(t, regexp.QuoteMeta("sent text:\nby nickname\n"))
+	if c := <-sendCode; c != 0 || strings.Contains(sent.String(), "Searching") {
+		t.Fatalf("send exited %d, output %q", c, sent.String())
+	}
+
+	// When nothing answers there any more, it searches instead.
+	devices, err := store.Devices()
+	if err != nil || len(devices) != 1 {
+		t.Fatalf("remembered %+v, %v", devices, err)
+	}
+	moved := devices[0]
+	moved.Port = closedPort(t)
+	if err := store.Remember(moved); err != nil {
+		t.Fatal(err)
+	}
+	sent, _, sendCode = runLoka(t, strings.NewReader("moved"), "send", "--stdin", "--id", trust.Nickname(store.ID))
+	if c := <-sendCode; !strings.Contains(sent.String(), "Searching") {
+		t.Fatalf("send exited %d, output %q", c, sent.String())
+	}
 	stopReceiving()
 	if c := <-receiveCode; c != 0 {
 		t.Fatalf("receive exited %d, output %q", c, received.String())
 	}
-	if got := received.String(); strings.Count(got, "sent text:") != 2 || strings.Contains(got, "\x1b[2J") {
+	if got := received.String(); strings.Count(got, "sent text:") != 3 || strings.Contains(got, "\x1b[2J") {
 		t.Fatalf("unexpected receiver output %q", got)
 	}
+}
+
+// closedPort is a loopback port nothing listens on.
+func closedPort(t *testing.T) int {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port
 }
 
 func TestSendRejectsInvalidStdin(t *testing.T) {

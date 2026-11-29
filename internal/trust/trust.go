@@ -38,6 +38,10 @@ type Device struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Fingerprint string `json:"fingerprint"` // SHA-256 of its certificate
+	// Where it last took a transfer from this device, to send there
+	// again without searching the network.
+	Host string `json:"host,omitempty"`
+	Port int    `json:"port,omitempty"`
 }
 
 // Standing is what this device knows of another.
@@ -283,7 +287,8 @@ func (s *Store) Check(id, fingerprint string) (Standing, Device, error) {
 	}
 }
 
-// Remember saves a device, or its new name. It never replaces a device's
+// Remember saves a device, or its new name or address. A device with no
+// address keeps the one remembered. It never replaces a device's
 // certificate: that takes Forget first.
 func (s *Store) Remember(d Device) error {
 	unlock, err := s.lockDevices()
@@ -301,10 +306,14 @@ func (s *Store) Remember(d Device) error {
 		devices = append(devices, d)
 	case devices[i].Fingerprint != d.Fingerprint:
 		return fmt.Errorf("%s is remembered with another certificate", devices[i].Name)
-	case devices[i].Name == d.Name:
-		return nil
 	default:
-		devices[i].Name = d.Name
+		if d.Host == "" {
+			d.Host, d.Port = devices[i].Host, devices[i].Port
+		}
+		if devices[i] == d {
+			return nil
+		}
+		devices[i] = d
 	}
 	return s.write(devices)
 }

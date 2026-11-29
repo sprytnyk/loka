@@ -673,26 +673,36 @@ func devicesCommand(ctx context.Context, stdout io.Writer) error {
 // rememberedLabel connects to a device that announces a remembered ID, as
 // anyone can, and labels it by the certificate it shows.
 func rememberedLabel(ctx context.Context, store *trust.Store, p network.Peer) string {
+	reached, known := checkRemembered(ctx, store, p.ID, p.Host, p.Port)
+	switch {
+	case !reached:
+		return "  (remembered ID, could not check it)"
+	case known:
+		return "  (remembered, ID " + trust.Nickname(p.ID) + ")"
+	}
+	return "  (not the remembered device: another device may be posing as it)"
+}
+
+// checkRemembered connects to host:port and says whether it answered, and
+// whether it showed the remembered certificate of the device with this ID.
+func checkRemembered(ctx context.Context, store *trust.Store, id, host string, port int) (reached, known bool) {
 	var standing trust.Standing
 	var shown string
-	config := store.ClientConfig(func(id, fingerprint string) error {
-		shown = id
+	config := store.ClientConfig(func(shownID, fingerprint string) error {
+		shown = shownID
 		var err error
-		standing, _, err = store.Check(id, fingerprint)
+		standing, _, err = store.Check(shownID, fingerprint)
 		return err
 	})
 	dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: 2 * time.Second}, Config: config}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(p.Host, strconv.Itoa(p.Port)))
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
-		return "  (remembered ID, could not check it)"
+		return false, false
 	}
 	conn.Close()
-	if shown == p.ID && standing == trust.Known {
-		return "  (remembered, ID " + trust.Nickname(p.ID) + ")"
-	}
-	return "  (not the remembered device: another device may be posing as it)"
+	return true, shown == id && standing == trust.Known
 }
 
 // forgetCommand forgets the remembered device with this ID or nickname, or

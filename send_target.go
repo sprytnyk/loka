@@ -31,6 +31,13 @@ func sendTarget(ctx context.Context, o options, store *trust.Store, stdin io.Rea
 		if err != nil {
 			return network.Peer{}, err
 		}
+		// Send straight to where it last took a transfer, if it's still
+		// there. Otherwise search, since its address may have changed.
+		if target.Host != "" {
+			if _, known := checkRemembered(ctx, store, target.ID, target.Host, target.Port); known {
+				return network.Peer{ID: target.ID, Name: target.Name, Host: target.Host, Port: target.Port}, nil
+			}
+		}
 	}
 
 	fmt.Fprintln(stdout, "Searching for devices on the local network...")

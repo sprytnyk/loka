@@ -36,3 +36,28 @@ func TestNicknameIsStableAndReadable(t *testing.T) {
 		}
 	}
 }
+
+func TestRememberKeepsTheLastAddress(t *testing.T) {
+	s := open(t, t.TempDir())
+	d := Device{ID: "1", Name: "laptop", Fingerprint: "a", Host: "192.0.2.10", Port: 45873}
+	if err := s.Remember(d); err != nil {
+		t.Fatal(err)
+	}
+	// A device that sends here doesn't say where it listens, so its
+	// address stays.
+	if err := s.Remember(Device{ID: "1", Name: "renamed", Fingerprint: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	want := d
+	want.Name = "renamed"
+	if got, _ := s.Devices(); !slices.Equal(got, []Device{want}) {
+		t.Fatalf("got %+v", got)
+	}
+	want.Host, want.Port = "192.0.2.11", 45000
+	if err := s.Remember(want); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Devices(); !slices.Equal(got, []Device{want}) {
+		t.Fatalf("got %+v", got)
+	}
+}
