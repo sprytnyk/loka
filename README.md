@@ -286,6 +286,8 @@ and needs at least that much free disk space.
 `make build` puts the executable for your computer in `dist/loka`.
 `make release` checks that the build for your computer runs and puts the
 release archives in `dist/`.
+`make clean` removes the executable, release archives, and checksums directly
+in `dist/`.
 
 `make screens` generates the English and Ukrainian screenshots in both
 themes. It needs Node.js and Chromium.

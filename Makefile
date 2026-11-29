@@ -1,4 +1,4 @@
-.PHONY: all run build check lint test test-large format release docs screens gif
+.PHONY: all run build clean check lint test test-large format release docs screens gif
 
 VERSION ?= $(patsubst v%,%,$(shell git describe --tags --always --dirty))
 CAPTURE_VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null || git describe --always)
@@ -10,6 +10,9 @@ run:
 
 build:
 	go build -trimpath -ldflags "-X main.version=$(VERSION)" -o dist/loka .
+
+clean:
+	$(RM) dist/loka dist/loka_*.tar.gz dist/loka_*.zip dist/SHA256SUMS
 
 check: lint test
 
