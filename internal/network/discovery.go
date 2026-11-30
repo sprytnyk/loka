@@ -21,11 +21,21 @@ const (
 	discoveryAddr = "239.255.45.87"
 	AnnounceEvery = 3 * time.Second
 	peerTimeout   = 12 * time.Second
+
+	// Loka sends each query again after askAgain, in case the first was
+	// lost. Answers arrive within searchFor, which is how long a search
+	// lasts. A device answers at most once per answerGap, however often
+	// it's asked.
+	askAgain  = 300 * time.Millisecond
+	searchFor = time.Second
+	answerGap = 200 * time.Millisecond
 )
 
-// Announcement is what each device multicasts every few seconds.
+// Announcement is what each device multicasts every few seconds. With
+// Query set, it asks every device to announce itself now instead.
 type Announcement struct {
 	Service string `json:"service"`
+	Query   bool   `json:"query,omitempty"`
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Port    int    `json:"port"`
@@ -46,6 +56,8 @@ type Discovery struct {
 	self Announcement
 	port int // the UDP port to listen and announce on
 
+	asked chan struct{} // the listener heard a query
+
 	mu          sync.Mutex
 	peers       map[string]Peer
 	listenErr   string
@@ -55,7 +67,7 @@ type Discovery struct {
 // New makes a Discovery that announces self.
 func New(self Announcement) *Discovery {
 	self.Service = "loka"
-	return &Discovery{self: self, port: DefaultPort, peers: map[string]Peer{}}
+	return &Discovery{self: self, port: DefaultPort, asked: make(chan struct{}, 1), peers: map[string]Peer{}}
 }
 
 // List returns the devices heard from recently, by name, and any problem
@@ -79,12 +91,16 @@ func (d *Discovery) List() ([]Peer, string) {
 func (d *Discovery) Listen(ctx context.Context) {
 	conn, err := d.joinGroup()
 	if err != nil {
-		d.mu.Lock()
-		d.listenErr = fmt.Sprintf("Discovery could not start: %v. Check your firewall and network connection.", err)
-		d.mu.Unlock()
+		d.listenFailed(err)
 		return
 	}
 	d.serve(ctx, conn)
+}
+
+func (d *Discovery) listenFailed(err error) {
+	d.mu.Lock()
+	d.listenErr = fmt.Sprintf("Discovery could not start: %v. Check your firewall and network connection.", err)
+	d.mu.Unlock()
 }
 
 // serve reads announcements from conn until ctx is done.
@@ -98,6 +114,13 @@ func (d *Discovery) serve(ctx context.Context, conn net.PacketConn) {
 		if err != nil {
 			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 				return
+			}
+			continue
+		}
+		if isQuery(buf[:n], d.self.ID) {
+			select {
+			case d.asked <- struct{}{}:
+			default:
 			}
 			continue
 		}
@@ -142,51 +165,128 @@ func (d *Discovery) joinGroup() (net.PacketConn, error) {
 	return conn, nil
 }
 
-// Announce tells other devices about this one until ctx is done.
+// Announce tells other devices about this one until ctx is done, every
+// few seconds and whenever one asks.
 func (d *Discovery) Announce(ctx context.Context) {
 	payload, _ := json.Marshal(d.self)
-	group := &net.UDPAddr{IP: net.ParseIP(discoveryAddr), Port: d.port}
-	conn, err := net.ListenPacket("udp4", ":0")
+	m, err := newMulticaster(d.port)
 	if err != nil {
 		d.setAnnounceErr(fmt.Sprintf("Could not start device announcements: %v", err))
 		return
 	}
-	defer conn.Close()
-	raw, err := conn.(*net.UDPConn).SyscallConn()
-	if err != nil {
-		d.setAnnounceErr(fmt.Sprintf("Could not start device announcements: %v", err))
-		return
-	}
+	defer m.conn.Close()
 	ticker := time.NewTicker(AnnounceEvery)
 	defer ticker.Stop()
-	for {
-		sent := false
-		for _, addr := range multicastAddresses() {
-			err := control(raw, func(fd uintptr) error { return multicastInterface(fd, addr) })
-			if err != nil {
-				continue
-			}
-			if _, err := conn.WriteTo(payload, group); err == nil {
-				sent = true
-			}
-		}
-		if sent {
+	var last time.Time
+	announce := func() {
+		if m.send(payload) {
 			d.setAnnounceErr("")
 		} else {
 			d.setAnnounceErr("Could not announce this device. Check your firewall and network connection.")
 		}
+		last = time.Now()
+	}
+	announce()
+	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			announce()
+		case <-d.asked:
+			if time.Since(last) >= answerGap {
+				announce()
+			}
 		}
 	}
+}
+
+// Search asks every device to announce itself at once, and listens for
+// searchFor.
+func (d *Discovery) Search(ctx context.Context) {
+	conn, err := d.joinGroup()
+	if err != nil {
+		d.listenFailed(err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, searchFor)
+	defer cancel()
+	served := make(chan struct{})
+	go func() {
+		d.serve(ctx, conn)
+		close(served)
+	}()
+	defer func() {
+		cancel()
+		<-served
+	}()
+
+	m, err := newMulticaster(d.port)
+	if err != nil {
+		d.setAnnounceErr(fmt.Sprintf("Could not ask for devices: %v", err))
+		return
+	}
+	defer m.conn.Close()
+	defer d.ask(m).Stop()
+	<-ctx.Done()
+}
+
+// ask sends a query now and again after askAgain, and returns the timer
+// of the second one.
+func (d *Discovery) ask(m *multicaster) *time.Timer {
+	query, _ := json.Marshal(Announcement{Service: "loka", Query: true, ID: d.self.ID})
+	if !m.send(query) {
+		d.setAnnounceErr("Could not ask for devices. Check your firewall and network connection.")
+	}
+	return time.AfterFunc(askAgain, func() { m.send(query) })
+}
+
+// multicaster sends datagrams to the discovery group on every interface.
+type multicaster struct {
+	conn  net.PacketConn
+	raw   syscall.RawConn
+	group *net.UDPAddr
+}
+
+func newMulticaster(port int) (*multicaster, error) {
+	conn, err := net.ListenPacket("udp4", ":0")
+	if err != nil {
+		return nil, err
+	}
+	raw, err := conn.(*net.UDPConn).SyscallConn()
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return &multicaster{conn: conn, raw: raw, group: &net.UDPAddr{IP: net.ParseIP(discoveryAddr), Port: port}}, nil
+}
+
+// send says whether payload went out on any interface.
+func (m *multicaster) send(payload []byte) bool {
+	sent := false
+	for _, addr := range multicastAddresses() {
+		err := control(m.raw, func(fd uintptr) error { return multicastInterface(fd, addr) })
+		if err != nil {
+			continue
+		}
+		if _, err := m.conn.WriteTo(payload, m.group); err == nil {
+			sent = true
+		}
+	}
+	return sent
 }
 
 func (d *Discovery) setAnnounceErr(text string) {
 	d.mu.Lock()
 	d.announceErr = text
 	d.mu.Unlock()
+}
+
+// isQuery says whether a datagram is another device asking every device
+// to announce itself.
+func isQuery(data []byte, selfID string) bool {
+	var a Announcement
+	return json.Unmarshal(data, &a) == nil && a.Service == "loka" && a.Query && a.ID != selfID
 }
 
 // parseAnnouncement checks a datagram and turns it into a peer. It ignores

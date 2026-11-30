@@ -137,9 +137,7 @@ func choosePeer(ctx context.Context, peers []network.Peer, stdin io.Reader, stdo
 
 func discoverPeers(ctx context.Context, selfID string) ([]network.Peer, error) {
 	d := network.New(network.Announcement{ID: selfID})
-	scan, cancel := context.WithTimeout(ctx, 2*network.AnnounceEvery)
-	defer cancel()
-	d.Listen(scan)
+	d.Search(ctx)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

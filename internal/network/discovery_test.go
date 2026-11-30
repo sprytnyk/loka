@@ -98,3 +98,51 @@ func TestDevicesFindEachOther(t *testing.T) {
 		t.Fatalf("alpha sees %+v, beta sees %+v", peersA, peersB)
 	}
 }
+
+// TestSearchAsksDevicesToAnswer checks that a search hears a device long
+// before its next announcement, because the device answers the query.
+func TestSearchAsksDevicesToAnswer(t *testing.T) {
+	port := freeUDPPort(t)
+	answeringDevice(t, port, "b")
+	a := New(Announcement{ID: "a"})
+	a.port = port
+	start := time.Now()
+	a.Search(t.Context())
+	took := time.Since(start)
+	peers, problem := a.List()
+	if len(peers) != 1 || peers[0].ID != "b" || problem != "" {
+		t.Fatalf("found %+v, problem %q", peers, problem)
+	}
+	if took > searchFor+500*time.Millisecond {
+		t.Fatalf("search took %v", took)
+	}
+}
+
+func TestQueryIsNotADevice(t *testing.T) {
+	query := `{"service":"loka","query":true,"id":"a"}`
+	if !isQuery([]byte(query), "self") || isQuery([]byte(query), "a") {
+		t.Fatal("isQuery")
+	}
+	if isQuery([]byte(`{"service":"loka","id":"a","name":"desk","port":45873}`), "self") {
+		t.Fatal("an announcement counted as a query")
+	}
+	if _, ok := parseAnnouncement([]byte(query), "192.0.2.10", "self"); ok {
+		t.Fatal("a query counted as a device")
+	}
+}
+
+// answeringDevice runs a device on port that answers queries, and waits
+// out its first announcement, so anything heard soon after must be an
+// answer.
+func answeringDevice(t *testing.T, port int, id string) {
+	t.Helper()
+	d := New(Announcement{ID: id, Name: id, Port: 2})
+	d.port = port
+	listener, err := d.joinGroup()
+	if err != nil {
+		t.Skip("multicast is unavailable:", err)
+	}
+	go d.serve(t.Context(), listener)
+	go d.Announce(t.Context())
+	time.Sleep(2 * answerGap)
+}
