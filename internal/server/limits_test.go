@@ -227,6 +227,21 @@ func TestUnansweredOffersExpire(t *testing.T) {
 	}
 }
 
+// TestAcceptedFilesExpireWithoutUpload accepts files whose sender never
+// starts sending, and checks they fail rather than wait forever.
+func TestAcceptedFilesExpireWithoutUpload(t *testing.T) {
+	defer func(d time.Duration) { answerTimeout = d }(answerTimeout)
+	answerTimeout = 100 * time.Millisecond
+	receiver := New("receiver", "test")
+	tr := transfer.New(transfer.Incoming, "phone", []string{"f"}, 1, transfer.Waiting)
+	if !receiver.Accept(tr, t.TempDir()) {
+		t.Fatal("the offer was not accepted")
+	}
+	if v := waitForEnd(t, tr); v.Status != transfer.Failed || v.Error != errUploadLate.Error() {
+		t.Fatalf("accepted files ended %s, %q", v.Status, v.Error)
+	}
+}
+
 // TestSenderLearnsNobodyAnswered sends to a Loka where nobody answers, and
 // checks the sender says so rather than that the offer was declined.
 func TestSenderLearnsNobodyAnswered(t *testing.T) {

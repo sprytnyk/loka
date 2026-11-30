@@ -238,6 +238,9 @@ var errTextTooLong = errors.New("The text is longer than 1 MB. Send it as a file
 // it was accepted.
 var errTextLate = errors.New("The sender didn't send the text in time")
 
+// errUploadLate ends accepted files whose sender didn't start sending.
+var errUploadLate = errors.New("The sender didn't start sending in time")
+
 // errTooManyOffers refuses an offer while many others wait for an answer.
 var errTooManyOffers = errors.New("The receiver has too many offers waiting. Try again later")
 
@@ -404,6 +407,13 @@ func waitForPerson(t *transfer.Transfer) {
 // waitForText fails accepted text that its sender doesn't send in time.
 func waitForText(t *transfer.Transfer) {
 	time.AfterFunc(answerTimeout, func() { t.Expire(transfer.Accepted, errTextLate) })
+}
+
+// waitForUpload fails accepted files whose sender doesn't start sending in
+// time, as when it went away after the offer. Once bytes arrive, the
+// upload's own timeouts apply.
+func waitForUpload(t *transfer.Transfer) {
+	time.AfterFunc(answerTimeout, func() { t.Expire(transfer.Accepted, errUploadLate) })
 }
 
 // pairingTimeout is how long a Loka has to reveal its nonce after the
@@ -821,6 +831,7 @@ func (s *Server) Accept(t *transfer.Transfer, destination string) bool {
 	if t.Kind == transfer.Text {
 		waitForText(t)
 	} else {
+		waitForUpload(t)
 		s.destination.Store(&destination)
 	}
 	if t.DeviceID != "" {
