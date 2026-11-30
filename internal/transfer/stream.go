@@ -331,10 +331,16 @@ func moveNoReplace(from, dir, name string) (string, error) {
 	}
 }
 
+// renameMu keeps transfers in this process from checking the same free
+// name at once and then both renaming onto it.
+var renameMu sync.Mutex
+
 // renameIfFree is the fallback for file systems that cannot refuse to
-// replace in one step. Another process could slip in between the check and
-// the rename.
+// replace in one step. Another process could still slip in between the
+// check and the rename.
 func renameIfFree(from, to string) error {
+	renameMu.Lock()
+	defer renameMu.Unlock()
 	if _, err := os.Lstat(to); !errors.Is(err, fs.ErrNotExist) {
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: fs.ErrExist}
 	}
