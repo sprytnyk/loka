@@ -149,22 +149,21 @@ func answeringDevice(t *testing.T, port int, id string) {
 
 // TestStartingDeviceAsks starts a device next to one already running. The
 // new device must list it at once, not at its next announcement, and say
-// it's searching until searchFor passes.
+// it's searching from the moment Start returns, before its query goes out,
+// until searchFor passes.
 func TestStartingDeviceAsks(t *testing.T) {
 	port := freeUDPPort(t)
 	answeringDevice(t, port, "b")
 	a := New(Announcement{ID: "a", Name: "alpha", Port: 1})
 	a.port = port
-	listener, err := a.joinGroup()
-	if err != nil {
-		t.Skip("multicast is unavailable:", err)
-	}
 	if a.Searching() {
-		t.Fatal("searching before it asked")
+		t.Fatal("searching before it started")
 	}
-	go a.serve(t.Context(), listener)
 	start := time.Now()
-	go a.Announce(t.Context())
+	a.Start(t.Context())
+	if !a.Searching() {
+		t.Fatal("not searching right after Start, so a page opened now would say no devices")
+	}
 	peers := waitForPeers(a, 1)
 	if took := time.Since(start); len(peers) != 1 || peers[0].ID != "b" || took > searchFor {
 		t.Fatalf("found %+v after %v", peers, took)
@@ -175,5 +174,44 @@ func TestStartingDeviceAsks(t *testing.T) {
 	time.Sleep(searchFor)
 	if a.Searching() {
 		t.Fatal("still searching after searchFor")
+	}
+}
+
+// TestStartFailureStopsSearching has another program hold the discovery
+// port, so joining the group fails while asking still works. The device
+// must show why, and never say it's looking for devices once it does.
+// Every Status in between must say one or the other, or the page would
+// show "No devices found" and wait three seconds.
+func TestStartFailureStopsSearching(t *testing.T) {
+	port := freeUDPPort(t)
+	// Without SO_REUSEADDR, so Loka can't share the port.
+	holder, err := net.ListenPacket("udp4", ":"+strconv.Itoa(port))
+	if err != nil {
+		t.Skip("could not hold the port:", err)
+	}
+	defer holder.Close()
+	d := New(Announcement{ID: "a"})
+	d.port = port
+	d.Start(t.Context())
+	deadline := time.Now().Add(searchFor)
+	failed := false
+	for time.Now().Before(deadline) {
+		_, problem, searching := d.Status()
+		switch {
+		case problem != "" && searching:
+			t.Fatalf("searching while showing %q", problem)
+		case problem == "" && !searching:
+			t.Fatal("neither searching nor showing a problem")
+		}
+		failed = failed || problem != ""
+	}
+	if !failed {
+		t.Skip("joining the group did not fail here")
+	}
+	d.mu.Lock()
+	asked := !d.askedAt.IsZero()
+	d.mu.Unlock()
+	if !asked {
+		t.Fatal("never asked for devices, so the test missed the query that set searching again")
 	}
 }

@@ -63,6 +63,7 @@ type Discovery struct {
 	listenErr   string
 	announceErr string
 	askedAt     time.Time // when this device last asked for devices
+	starting    bool      // Start began, and its first query is yet to go out
 }
 
 // New makes a Discovery that announces self.
@@ -74,8 +75,20 @@ func New(self Announcement) *Discovery {
 // List returns the devices heard from recently, by name, and any problem
 // that may hide devices.
 func (d *Discovery) List() ([]Peer, string) {
+	peers, problem, _ := d.Status()
+	return peers, problem
+}
+
+// Status returns what List and Searching return, read under one lock.
+// Read one after the other, a problem that starts between the two reads
+// would show as neither a problem nor a search.
+func (d *Discovery) Status() (peers []Peer, problem string, searching bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.list(), cmp.Or(d.listenErr, d.announceErr), d.searching()
+}
+
+func (d *Discovery) list() []Peer {
 	var peers []Peer
 	for _, p := range d.peers {
 		if time.Since(p.seen) < peerTimeout {
@@ -85,17 +98,25 @@ func (d *Discovery) List() ([]Peer, string) {
 	slices.SortFunc(peers, func(a, b Peer) int {
 		return strings.Compare(a.Name+"\x00"+a.ID, b.Name+"\x00"+b.ID)
 	})
-	return peers, cmp.Or(d.listenErr, d.announceErr)
+	return peers
 }
 
-// Listen records announcements from other devices until ctx is done.
-func (d *Discovery) Listen(ctx context.Context) {
-	conn, err := d.joinGroup()
-	if err != nil {
-		d.listenFailed(err)
-		return
-	}
-	d.serve(ctx, conn)
+// Start listens for other devices and announces this one until ctx is
+// done. It joins the multicast group before asking for devices, so it
+// hears the answers. Searching is true from when Start returns, so a page
+// that asks before the query goes out still waits for the answers.
+func (d *Discovery) Start(ctx context.Context) {
+	d.mu.Lock()
+	d.starting = true
+	d.mu.Unlock()
+	go func() {
+		if conn, err := d.joinGroup(); err != nil {
+			d.listenFailed(err)
+		} else {
+			go d.serve(ctx, conn)
+		}
+		d.Announce(ctx)
+	}()
 }
 
 func (d *Discovery) listenFailed(err error) {
@@ -243,16 +264,21 @@ func (d *Discovery) ask(m *multicaster) *time.Timer {
 	}
 	d.mu.Lock()
 	d.askedAt = time.Now()
+	d.starting = false
 	d.mu.Unlock()
 	return time.AfterFunc(askAgain, func() { m.send(query) })
 }
 
-// Searching says whether this device asked for devices within searchFor,
-// so their answers may still be coming.
+// Searching says whether this device is about to ask for devices, or
+// asked within searchFor, so their answers may still be coming. It is
+// false while List reports a problem.
 func (d *Discovery) Searching() bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return time.Since(d.askedAt) < searchFor
+	_, _, searching := d.Status()
+	return searching
+}
+
+func (d *Discovery) searching() bool {
+	return d.listenErr == "" && d.announceErr == "" && (d.starting || time.Since(d.askedAt) < searchFor)
 }
 
 // multicaster sends datagrams to the discovery group on every interface.

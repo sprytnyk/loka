@@ -258,8 +258,7 @@ func startDevice(ctx context.Context, port int) (*server.Server, net.Listener, i
 	s := server.New(name, version)
 	s.Trust = store
 	s.Devices = network.New(network.Announcement{ID: store.ID, Name: name, Port: port})
-	go s.Devices.Listen(ctx)
-	go s.Devices.Announce(ctx)
+	s.Devices.Start(ctx)
 	return s, ln, port, nil
 }
 

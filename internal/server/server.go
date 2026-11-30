@@ -712,9 +712,8 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	}
 	st.Warnings = append(st.Warnings, s.Trust.AddressProblems(st.Addresses)...)
 	if s.Devices != nil {
-		peers, problem := s.Devices.List()
-		st.DiscoveryError = problem
-		st.Searching = s.Devices.Searching()
+		peers, problem, searching := s.Devices.Status()
+		st.DiscoveryError, st.Searching = problem, searching
 		if peers != nil {
 			st.Peers = peers
 		}
