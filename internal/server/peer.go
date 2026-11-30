@@ -34,8 +34,19 @@ var pollEvery = time.Second
 // address typed in. Another device answering there is refused. A receiver
 // never remembered before marks the transfer as to a new device.
 func SendTo(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, from, host string, port int, id string) error {
+	return send(t, entries, store, from, host, port, &pinned{store: store, want: id})
+}
+
+// SendAgain is SendTo for a second try at another address after the first
+// ended in NoOffers. The receiver must show the certificate fingerprint
+// the first try saw, and still be remembered with it, so forgetting the
+// device meanwhile stops the transfer instead of pairing anew.
+func SendAgain(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, from, host string, port int, id, fingerprint string) error {
+	return send(t, entries, store, from, host, port, &pinned{store: store, want: id, wantFingerprint: fingerprint})
+}
+
+func send(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, from, host string, port int, receiver *pinned) error {
 	base := "https://" + net.JoinHostPort(host, strconv.Itoa(port))
-	receiver := &pinned{store: store, want: id}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = store.ClientConfig(receiver.check)
 	defer transport.CloseIdleConnections()
@@ -49,6 +60,9 @@ func SendTo(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, 
 	if err := call(t.Context(), client, http.MethodPost, base+"/peer/offer", "", o, &reply); err != nil {
 		if t.Kind == transfer.Text && err.Error() == errInvalidOffer.Error() {
 			return errOldReceiver
+		}
+		if status, ok := errors.AsType[*statusError](err); ok && (status.code == http.StatusNotFound || status.code == http.StatusMethodNotAllowed) {
+			return &noOffersError{err, receiver.device("").Fingerprint}
 		}
 		return err
 	}
@@ -116,19 +130,46 @@ func SendTo(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, 
 	return err
 }
 
+// noOffersError is a device that answered but takes no transfers at that
+// port, such as loka share on the port where its loka receive was before.
+// The offer created nothing there, so the sender can safely offer it
+// elsewhere.
+type noOffersError struct {
+	error
+	fingerprint string // of the certificate the device showed
+}
+
+func (e *noOffersError) Unwrap() error { return e.error }
+
+// NoOffers says whether SendTo failed because the device takes no
+// transfers at that port, so the offer created nothing there. It returns
+// the fingerprint of the certificate the device showed, for SendAgain.
+func NoOffers(err error) (fingerprint string, ok bool) {
+	e, ok := errors.AsType[*noOffersError](err)
+	if !ok {
+		return "", false
+	}
+	return e.fingerprint, true
+}
+
 // errOldReceiver is what a Loka from before text answers to text.
 var errOldReceiver = errors.New("The receiver's Loka can't receive text. Update it there")
 
 // pinned is the receiver as its first connection showed it. Every later
 // connection of the same transfer must show the same certificate.
 type pinned struct {
-	store *trust.Store
-	want  string // the device picked, if any
+	store           *trust.Store
+	want            string // the device picked, if any
+	wantFingerprint string // for SendAgain, the certificate it must show and still be remembered with
 
 	mu              sync.Mutex
 	id, fingerprint string
 	standing        trust.Standing
 }
+
+// errNoLongerRemembered is a device forgotten, or remembered with another
+// certificate, while Loka searched for it after its saved address failed.
+var errNoLongerRemembered = errors.New("The device you picked is no longer remembered with this certificate, so Loka stopped. Send to it again from the numbered list")
 
 // errNotPicked is another device answering at the address of the one
 // picked: one posing as it, or one that took its address.
@@ -152,6 +193,9 @@ func (p *pinned) check(id, fingerprint string) error {
 	}
 	if standing == trust.Changed {
 		return &trust.ChangedError{Device: known}
+	}
+	if p.wantFingerprint != "" && (fingerprint != p.wantFingerprint || standing != trust.Known) {
+		return errNoLongerRemembered
 	}
 	p.id, p.fingerprint, p.standing = id, fingerprint, standing
 	return nil
@@ -276,10 +320,18 @@ func replyError(resp *http.Response) error {
 	}
 	json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&reply)
 	if reply.Error == "" {
-		return fmt.Errorf("The other device answered %s", resp.Status)
+		return &statusError{resp.StatusCode, fmt.Sprintf("The other device answered %s", resp.Status)}
 	}
-	return errors.New(reply.Error)
+	return &statusError{resp.StatusCode, reply.Error}
 }
+
+// statusError is an error reply from another device, with its status.
+type statusError struct {
+	code int
+	text string
+}
+
+func (e *statusError) Error() string { return e.text }
 
 // connectionError explains a failed request without the request details.
 func connectionError(ctx context.Context, err error) error {
@@ -291,6 +343,9 @@ func connectionError(ctx context.Context, err error) error {
 	}
 	if errors.Is(err, errNotPicked) {
 		return errNotPicked
+	}
+	if errors.Is(err, errNoLongerRemembered) {
+		return errNoLongerRemembered
 	}
 	// An answer that isn't TLS, so not Loka. Go's client
 	// reports a plain HTTP answer only in words.

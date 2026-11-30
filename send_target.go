@@ -7,35 +7,41 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"unicode"
 
 	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/server"
+	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/trust"
 )
 
-func sendTarget(ctx context.Context, o options, store *trust.Store, stdin io.Reader, stdout io.Writer) (network.Peer, error) {
+// sendTarget finds the device to send to. saved says it is a remembered
+// device at the address where it last took a transfer, found without
+// searching the network.
+func sendTarget(ctx context.Context, o options, store *trust.Store, stdin io.Reader, stdout io.Writer) (peer network.Peer, saved bool, err error) {
 	if o.to != "" {
-		return network.Peer{Name: o.to, Host: o.to, Port: o.peerPort}, nil
+		return network.Peer{Name: o.to, Host: o.to, Port: o.peerPort}, false, nil
 	}
 
 	var target trust.Device
 	if o.device != "" || o.deviceID != "" {
 		devices, err := store.Devices()
 		if err != nil {
-			return network.Peer{}, err
+			return network.Peer{}, false, err
 		}
 		target, err = rememberedTarget(devices, o.device, o.deviceID)
 		if err != nil {
-			return network.Peer{}, err
+			return network.Peer{}, false, err
 		}
 		// Send straight to where it last took a transfer, if it's still
 		// there. Otherwise search, since its address may have changed.
 		if target.Host != "" {
 			if _, known := checkRemembered(ctx, store, target.ID, target.Host, target.Port); known {
-				return network.Peer{ID: target.ID, Name: target.Name, Host: target.Host, Port: target.Port}, nil
+				return network.Peer{ID: target.ID, Name: target.Name, Host: target.Host, Port: target.Port}, true, nil
 			}
 		}
 	}
@@ -43,20 +49,22 @@ func sendTarget(ctx context.Context, o options, store *trust.Store, stdin io.Rea
 	fmt.Fprintln(stdout, "Searching for devices on the local network...")
 	peers, err := discoverPeers(ctx, store.ID)
 	if err != nil {
-		return network.Peer{}, err
+		return network.Peer{}, false, err
 	}
 	if target.ID != "" {
-		return onlineTarget(peers, target)
+		peer, err := onlineTarget(peers, target)
+		return peer, false, err
 	}
 	if len(peers) == 0 {
-		return network.Peer{}, errors.New("no devices found. Open Loka on the receiving device or use --to ADDRESS")
+		return network.Peer{}, false, errors.New("no devices found. Open Loka on the receiving device or use --to ADDRESS")
 	}
 	labels := peerLabels(ctx, store, peers)
 	for i, peer := range peers {
 		fmt.Fprintf(stdout, "  %d. ", i+1)
 		printPeer(stdout, peer, labels[i])
 	}
-	return choosePeer(ctx, peers, stdin, stdout)
+	peer, err = choosePeer(ctx, peers, stdin, stdout)
+	return peer, false, err
 }
 
 func rememberedTarget(devices []trust.Device, name, id string) (trust.Device, error) {
@@ -82,6 +90,34 @@ func rememberedTarget(devices []trust.Device, name, id string) (trust.Device, er
 		return trust.Device{}, fmt.Errorf("no remembered device matches %s %q. Send to it once using the numbered list", selector, value)
 	}
 	return target, nil
+}
+
+// sendToTarget sends to peer. When peer is a remembered device at its
+// saved address and the device there says it takes no transfers, as loka
+// share does on a port loka receive used before, it searches for the same
+// device and tries once where it is now. Only that answer leads to a
+// retry, because it means the first offer created nothing. If an answer
+// was lost, the offer may have reached the receiver, and a retry would
+// show it twice.
+func sendToTarget(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, peer network.Peer, saved bool) error {
+	err := server.SendTo(t, entries, store, hostname(), peer.Host, peer.Port, peer.ID)
+	fingerprint, noOffers := server.NoOffers(err)
+	if !saved || !noOffers || fingerprint == "" {
+		return err
+	}
+	peers, searchErr := discoverPeers(t.Context(), store.ID)
+	if searchErr != nil {
+		return err
+	}
+	i := slices.IndexFunc(peers, func(p network.Peer) bool {
+		return p.ID == peer.ID && (p.Host != peer.Host || p.Port != peer.Port)
+	})
+	if i < 0 {
+		return err
+	}
+	// Anyone can announce the ID, so the device there must show the same
+	// certificate as at the saved address, and Loka must still remember it.
+	return server.SendAgain(t, entries, store, hostname(), peers[i].Host, peers[i].Port, peer.ID, fingerprint)
 }
 
 func onlineTarget(peers []network.Peer, target trust.Device) (network.Peer, error) {
@@ -135,7 +171,9 @@ func choosePeer(ctx context.Context, peers []network.Peer, stdin io.Reader, stdo
 	return network.Peer{}, ctx.Err()
 }
 
-func discoverPeers(ctx context.Context, selfID string) ([]network.Peer, error) {
+// discoverPeers searches the local network for devices. Tests replace it,
+// since a search finds nothing on loopback.
+var discoverPeers = func(ctx context.Context, selfID string) ([]network.Peer, error) {
 	d := network.New(network.Announcement{ID: selfID})
 	d.Search(ctx)
 	if err := ctx.Err(); err != nil {

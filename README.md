@@ -189,8 +189,9 @@ loka forget my-laptop
   Use `--id ID` or `--device NAME` to send to a remembered device, or
   `--to ADDRESS` if you know the address. With `--id` or `--device`, Loka
   sends straight to the address where that device last took a transfer. It
-  searches the network only if the device no longer answers there. With `--stdin`, specify the
-  destination using one of these flags.
+  searches the network if the device no longer answers there, or if the
+  program there takes no transfers, as `loka share` does. With `--stdin`,
+  specify the destination using one of these flags.
 - `share` prints HTTP and HTTPS links and a QR code for each local address.
   It also prints the certificate's fingerprint and a `curl` command. The
   links work until you press Ctrl+C. Use `--address` to print links for just

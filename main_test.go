@@ -631,6 +631,108 @@ func TestSendTextFromStdin(t *testing.T) {
 	}
 }
 
+// TestSendSearchesWhenSavedPortTakesNoOffers saves a receiver's address,
+// then has loka share take that port while loka receive runs on another,
+// both with the same certificate. The send must search for the device,
+// send where loka receive is, and save that address.
+func TestSendSearchesWhenSavedPortTakesNoOffers(t *testing.T) {
+	t.Setenv("FORCE_COLOR", "")
+	previousConfigDir, previousDiscover := configDir, discoverPeers
+	dir := t.TempDir()
+	configDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { configDir, discoverPeers = previousConfigDir, previousDiscover })
+	store, err := openTrust()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	file := filepath.Join(t.TempDir(), "shared.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shared, stopSharing, shareCode := runLoka(t, nil, "share", file, "--address", "127.0.0.1", "--port", "0")
+	sharePort, _ := strconv.Atoi(shared.wait(t, `http://127\.0\.0\.1:(\d+)/`)[1])
+	stdin, answer := io.Pipe()
+	defer answer.Close()
+	received, stopReceiving, receiveCode := runLoka(t, stdin, "receive", "--port", "0")
+	receivePort, _ := strconv.Atoi(received.wait(t, `on port (\d+)`)[1])
+	// Both sides remember each other, so text goes through without asking.
+	saveAtSharePort := func() {
+		if err := store.Remember(trust.Device{ID: store.ID, Name: "laptop", Fingerprint: store.Fingerprint(), Host: "127.0.0.1", Port: sharePort}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveAtSharePort()
+	searches := 0
+	discoverPeers = func(context.Context, string) ([]network.Peer, error) {
+		searches++
+		return []network.Peer{{ID: store.ID, Name: "laptop", Host: "127.0.0.1", Port: receivePort}}, nil
+	}
+
+	sent, _, sendCode := runLoka(t, strings.NewReader("after share"), "send", "--stdin", "--id", trust.Nickname(store.ID))
+	received.wait(t, regexp.QuoteMeta("sent text:\nafter share\n"))
+	if c := <-sendCode; c != 0 || searches != 1 {
+		t.Fatalf("send exited %d after %d searches, output %q", c, searches, sent.String())
+	}
+	devices, err := store.Devices()
+	if err != nil || len(devices) != 1 || devices[0].Port != receivePort {
+		t.Fatalf("remembered %+v, %v", devices, err)
+	}
+
+	// A device found elsewhere with another certificate is refused.
+	saveAtSharePort()
+	other, err := trust.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	posing := server.New("laptop", "test")
+	posing.Trust = other
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan error, 1)
+	go func() { served <- posing.Serve(t.Context(), ln) }()
+	discoverPeers = func(context.Context, string) ([]network.Peer, error) {
+		return []network.Peer{{ID: store.ID, Name: "laptop", Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port}}, nil
+	}
+	sent, _, sendCode = runLoka(t, strings.NewReader("to a poser"), "send", "--stdin", "--id", trust.Nickname(store.ID))
+	if c := <-sendCode; c != 1 || !strings.Contains(sent.String(), "Another device answered") {
+		t.Fatalf("send exited %d, output %q", c, sent.String())
+	}
+	if n := len(posing.Transfers.All()); n != 0 {
+		t.Fatalf("the posing device got %d offers", n)
+	}
+	devices, _ = store.Devices()
+	if devices[0].Port != sharePort {
+		t.Fatalf("a failed retry changed the saved address: %+v", devices)
+	}
+
+	// Forgetting the device while the sender searches stops the send
+	// before a second offer, instead of pairing with it anew.
+	discoverPeers = func(context.Context, string) ([]network.Peer, error) {
+		if _, err := store.Forget(func(d trust.Device) bool { return d.ID == store.ID }); err != nil {
+			t.Error(err)
+		}
+		return []network.Peer{{ID: store.ID, Name: "laptop", Host: "127.0.0.1", Port: receivePort}}, nil
+	}
+	sent, _, sendCode = runLoka(t, strings.NewReader("after forget"), "send", "--stdin", "--id", trust.Nickname(store.ID))
+	if c := <-sendCode; c != 1 || !strings.Contains(sent.String(), "no longer remembered") || strings.Contains(sent.String(), "Pairing code") {
+		t.Fatalf("send exited %d, output %q", c, sent.String())
+	}
+	if got := received.String(); strings.Count(got, "sent text:") != 1 || strings.Contains(got, "wants to send") {
+		t.Fatalf("the receiver got a second offer: %q", got)
+	}
+	if devices, _ := store.Devices(); len(devices) != 0 {
+		t.Fatalf("the forgotten device came back: %+v", devices)
+	}
+
+	stopSharing()
+	stopReceiving()
+	<-shareCode
+	<-receiveCode
+}
+
 // closedPort is a loopback port nothing listens on.
 func closedPort(t *testing.T) int {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

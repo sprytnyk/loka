@@ -296,7 +296,7 @@ func sendCommand(ctx context.Context, o options, stdin io.Reader, stdout io.Writ
 	if err != nil {
 		return err
 	}
-	peer, err := sendTarget(ctx, o, store, stdin, stdout)
+	peer, saved, err := sendTarget(ctx, o, store, stdin, stdout)
 	if err != nil {
 		return err
 	}
@@ -312,7 +312,7 @@ func sendCommand(ctx context.Context, o options, stdin io.Reader, stdout io.Writ
 	}
 	stop := context.AfterFunc(ctx, t.Stop)
 	defer stop()
-	go func() { t.Finish(server.SendTo(t, entries, store, hostname(), peer.Host, peer.Port, peer.ID)) }()
+	go func() { t.Finish(sendToTarget(t, entries, store, peer, saved)) }()
 	v := follow(context.Background(), t, stdout)
 	if v.Status != transfer.Complete {
 		return errors.New(cmp.Or(v.Error, string(v.Status)))
