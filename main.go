@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/tls"
@@ -367,14 +368,19 @@ func (p *progressLine) end() {
 }
 
 func progressLabel(v transfer.View) string {
-	label := fmt.Sprintf("%s: %d%%", v.Status, v.Progress)
+	return fmt.Sprintf("%s: %d%%", v.Status, v.Progress) + speedAndTime(v)
+}
+
+// speedAndTime says how fast a transfer goes and how long it has taken.
+func speedAndTime(v transfer.View) string {
+	var s string
 	if v.SpeedMbps != nil {
-		label += fmt.Sprintf(" at %.1f Mbps", *v.SpeedMbps)
+		s += fmt.Sprintf(" at %.1f Mbps", *v.SpeedMbps)
 	}
 	if v.ElapsedSeconds != nil {
-		label += fmt.Sprintf(" in %s", (time.Duration(*v.ElapsedSeconds) * time.Second).String())
+		s += fmt.Sprintf(" in %s", (time.Duration(*v.ElapsedSeconds) * time.Second).String())
 	}
-	return label
+	return s
 }
 
 // follow prints a transfer's progress until it ends.
@@ -416,7 +422,6 @@ func receiveCommand(ctx context.Context, o options, stdin io.Reader, stdout io.W
 		return err
 	}
 	defer s.Close()
-	p := colorFor(stdout)
 	served := make(chan error, 1)
 	go func() { served <- s.Serve(ctx, ln) }()
 	fmt.Fprintf(stdout, "Loka %s is waiting for transfers on port %d (Ctrl+C to stop)\n\n", version, port)
@@ -424,7 +429,17 @@ func receiveCommand(ctx context.Context, o options, stdin io.Reader, stdout io.W
 		fmt.Fprintln(stdout, "To send from a phone, open this in its browser:")
 		printLinks(stdout, s.Trust, addresses, port, "/#r="+s.ReceiveToken)
 	}
+	return receiveLoop(ctx, s, stdin, stdout, served)
+}
 
+// receiveLoop asks about one offer at a time while the transfers already
+// accepted keep going. Only this loop writes to stdout. Live progress waits
+// while a prompt is open, and other news shows above the prompt. It returns
+// when ctx ends or the server stops.
+func receiveLoop(ctx context.Context, s *server.Server, stdin io.Reader, stdout io.Writer, served <-chan error) error {
+	p := colorFor(stdout)
+	running := receiving{line: progressLine{stdout: stdout, color: p}}
+	defer running.line.end()
 	answers := make(chan string)
 	go func() {
 		r := bufio.NewReader(stdin)
@@ -437,17 +452,13 @@ func receiveCommand(ctx context.Context, o options, stdin io.Reader, stdout io.W
 			answers <- line
 		}
 	}()
-	ticker := time.NewTicker(200 * time.Millisecond)
-	defer ticker.Stop()
 	told := map[string]bool{} // refusals and warnings already printed
-	for {
-		select {
-		case <-ctx.Done():
-			return <-served
-		case err := <-served:
-			return err
-		case <-ticker.C:
-		}
+	// news returns what happened since the last look: transfers that ended,
+	// text that arrived, refusals and warnings. With live, a transfer running
+	// alone also shows its progress.
+	news := func(live bool) []byte {
+		var b bytes.Buffer
+		running.update(&b, live)
 		for _, t := range s.Transfers.All() {
 			if t.Direction != transfer.Incoming {
 				continue
@@ -455,7 +466,7 @@ func receiveCommand(ctx context.Context, o options, stdin io.Reader, stdout io.W
 			if t.Kind == transfer.Text {
 				if text := t.Text(); text != "" {
 					heading := escapeTerminalControls(sender(t)) + " sent text:"
-					fmt.Fprintf(stdout, "\n%s\n%s\n", p.paint("1", heading), escapeTerminalControls(text))
+					fmt.Fprintf(&b, "\n%s\n%s\n", p.paint("1", heading), escapeTerminalControls(text))
 					t.Dismiss()
 					continue
 				}
@@ -467,31 +478,130 @@ func receiveCommand(ctx context.Context, o options, stdin io.Reader, stdout io.W
 			}
 			if v := t.View(); v.Status == transfer.Failed {
 				told[t.ID] = true
-				fmt.Fprintf(stdout, "\nRefused a transfer from %s: %s\n", v.Name, v.Error)
+				fmt.Fprintf(&b, "\nRefused a transfer from %s: %s\n", v.Name, v.Error)
 			}
 		}
 		if w := s.Warning(); w != "" && !told[w] {
 			told[w] = true
-			fmt.Fprintf(stdout, "\n%s\n", w)
+			fmt.Fprintf(&b, "\n%s\n", w)
+		}
+		return b.Bytes()
+	}
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return <-served
+		case err := <-served:
+			return err
+		case <-ticker.C:
+		}
+		if b := news(true); len(b) > 0 {
+			running.line.end()
+			stdout.Write(b)
 		}
 		t := firstWaiting(s)
 		if t == nil {
 			continue
 		}
-		told[t.ID] = true // answerOffer says how it ends
+		running.line.end() // no live progress until the person answers
+		told[t.ID] = true  // answerOffer says how it ends
 		skipStaleAnswer(stdin, answers)
+		var heading string
 		if t.Kind == transfer.Text {
-			fmt.Fprintf(stdout, "\n%s wants to send text.\n", escapeTerminalControls(sender(t)))
+			heading = fmt.Sprintf("\n%s wants to send text.\n", escapeTerminalControls(sender(t)))
 		} else {
-			fmt.Fprintf(stdout, "\n%s wants to send: %s\n", sender(t), strings.Join(t.Items, ", "))
+			heading = fmt.Sprintf("\n%s wants to send: %s\n", sender(t), strings.Join(t.Items, ", "))
 		}
 		if v := t.View(); v.Code != "" {
-			fmt.Fprintf(stdout, "Pairing code %s. Check that the sender shows the same.\n", p.paint("1", v.Code))
+			heading += fmt.Sprintf("Pairing code %s. Check that the sender shows the same.\n", p.paint("1", v.Code))
 		}
-		if !answerOffer(ctx, s, t, answers, stdout) {
+		io.WriteString(stdout, heading)
+		// News above the prompt pushes the offer up, so it shows again.
+		newsAbove := func() []byte {
+			if b := news(false); len(b) > 0 {
+				return append(b, heading...)
+			}
+			return nil
+		}
+		accepted, ok := answerOffer(ctx, s, t, answers, stdout, newsAbove)
+		if !ok {
 			return <-served
 		}
+		if accepted {
+			running.add(ctx, stdout, t)
+		}
 	}
+}
+
+// receiving holds the transfers accepted in the terminal until they end.
+// A transfer on its own shows live progress. When several run, each prints
+// a line as it starts and ends instead, so they don't overwrite each other.
+type receiving struct {
+	line    progressLine
+	running []runningTransfer
+}
+
+type runningTransfer struct {
+	t       *transfer.Transfer
+	release func() bool // cancels stopping t on quit, once t has ended
+}
+
+// add starts following t, and stops t when ctx ends.
+func (r *receiving) add(ctx context.Context, w io.Writer, t *transfer.Transfer) {
+	if len(r.running) > 0 {
+		fmt.Fprintf(w, "Receiving: %s\n", receivedWhat(t.View()))
+	}
+	r.running = append(r.running, runningTransfer{t, context.AfterFunc(ctx, t.Stop)})
+}
+
+// update writes to w which transfers ended. With live, a transfer running
+// alone also shows its progress.
+func (r *receiving) update(w io.Writer, live bool) {
+	shown := live && len(r.running) == 1
+	kept := r.running[:0]
+	for _, rt := range r.running {
+		v := rt.t.View()
+		if shown {
+			r.line.show(v)
+		}
+		if !v.Status.Final() {
+			kept = append(kept, rt)
+			continue
+		}
+		rt.release()
+		if line := finishLine(v, !shown); line != "" {
+			fmt.Fprintln(w, line)
+		}
+	}
+	clear(r.running[len(kept):])
+	r.running = kept
+}
+
+// finishLine says how an accepted transfer ended. Received text gets no
+// line, because the loop prints the text itself. With summary, saved files
+// also get the average speed and time, since no progress line showed them.
+func finishLine(v transfer.View, summary bool) string {
+	what := receivedWhat(v)
+	switch {
+	case v.Status == transfer.Complete && v.Kind == transfer.Text:
+		return ""
+	case v.Status == transfer.Complete && summary:
+		return "Saved: " + what + speedAndTime(v)
+	case v.Status == transfer.Complete:
+		return "Saved: " + what
+	case v.Error != "":
+		return fmt.Sprintf("Not received: %s. %s.", what, escapeTerminalControls(v.Error))
+	}
+	return "Not received: " + what
+}
+
+func receivedWhat(v transfer.View) string {
+	if v.Kind == transfer.Text {
+		return "text"
+	}
+	return escapeTerminalControls(strings.Join(v.Items, ", "))
 }
 
 // escapeTerminalControls lets the terminal show incoming text without
@@ -531,10 +641,11 @@ func readLine(r *bufio.Reader) (string, error) {
 	}
 }
 
-// answerOffer asks whether to accept text or where to save files, then
-// follows the transfer. It returns false when ctx ends, which also stops
-// the transfer.
-func answerOffer(ctx context.Context, s *server.Server, t *transfer.Transfer, answers <-chan string, stdout io.Writer) bool {
+// answerOffer asks whether to accept text or where to save files, and
+// reports whether t was accepted. When ctx ends, it stops t and returns
+// false for ok. While it waits, it prints whatever news returns above the
+// prompt. news may be nil.
+func answerOffer(ctx context.Context, s *server.Server, t *transfer.Transfer, answers <-chan string, stdout io.Writer, news func() []byte) (accepted, ok bool) {
 	textOffer := t.Kind == transfer.Text
 	lastDestination := s.LastDestination()
 	if lastDestination == "" {
@@ -544,24 +655,39 @@ func answerOffer(ctx context.Context, s *server.Server, t *transfer.Transfer, an
 	if textOffer {
 		prompt = "Accept text? [y/N] "
 	}
+	var tick <-chan time.Time
+	if news != nil {
+		ticker := time.NewTicker(200 * time.Millisecond)
+		defer ticker.Stop()
+		tick = ticker.C
+	}
 	for {
 		fmt.Fprint(stdout, prompt)
 		var answer string
-		var ok bool
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return false
-		case <-t.Context().Done():
-			fmt.Fprintln(stdout)
-			fmt.Fprintln(stdout, offerEnded(t))
-			return true
-		case answer, ok = <-answers:
+		var answered bool
+		for waiting := true; waiting; {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return false, false
+			case <-t.Context().Done():
+				fmt.Fprintln(stdout)
+				fmt.Fprintln(stdout, offerEnded(t))
+				return false, true
+			case answer, answered = <-answers:
+				waiting = false
+			case <-tick:
+				if b := news(); len(b) > 0 {
+					io.WriteString(stdout, clearPrompt(stdout))
+					stdout.Write(b)
+					fmt.Fprint(stdout, prompt)
+				}
+			}
 		}
-		if !ok {
+		if !answered {
 			t.Stop()
 			fmt.Fprintln(stdout, "Declined.")
-			return true
+			return false, true
 		}
 		answer = strings.TrimSpace(answer)
 		if !textOffer {
@@ -585,7 +711,7 @@ func answerOffer(ctx context.Context, s *server.Server, t *transfer.Transfer, an
 		if answer == "" {
 			t.Stop()
 			fmt.Fprintln(stdout, "Declined.")
-			return true
+			return false, true
 		}
 		var destination string
 		if !textOffer {
@@ -598,16 +724,22 @@ func answerOffer(ctx context.Context, s *server.Server, t *transfer.Transfer, an
 		}
 		if !s.Accept(t, destination) {
 			fmt.Fprintln(stdout, offerEnded(t))
-			return true
+			return false, true
 		}
-		stop := context.AfterFunc(ctx, t.Stop)
-		defer stop()
-		v := follow(ctx, t, stdout)
-		if !textOffer && v.Status == transfer.Complete {
-			fmt.Fprintf(stdout, "Saved: %s\n", escapeTerminalControls(strings.Join(v.Items, ", ")))
-		}
-		return ctx.Err() == nil
+		return true, true
 	}
+}
+
+// clearPrompt returns the characters that remove the open prompt from its
+// line, so news can print there. On a terminal, they erase the line.
+// Elsewhere, a line break starts the news on the next line. On a terminal,
+// letters the person typed but didn't send disappear from view, but Enter
+// still sends them.
+func clearPrompt(stdout io.Writer) string {
+	if f, ok := stdout.(*os.File); ok && isTerminal(f) && os.Getenv("TERM") != "dumb" {
+		return "\r\x1b[K"
+	}
+	return "\n"
 }
 
 // skipStaleAnswer drops an early answer typed at the terminal. A pipe or

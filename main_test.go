@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -500,20 +501,131 @@ func TestReceiveOffersLastDestination(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	done := make(chan bool, 1)
-	go func() { done <- answerOffer(ctx, s, second, answers, &out) }()
-	for second.Status() == transfer.Waiting && ctx.Err() == nil {
-		time.Sleep(time.Millisecond)
-	}
-	if second.Status() == transfer.Accepted {
-		second.Finish(nil)
-	}
-	<-done
-	if second.Destination() != dir {
+	if accepted, ok := answerOffer(ctx, s, second, answers, &out, nil); !accepted || !ok || second.Destination() != dir {
 		t.Fatalf("destination = %q, want %q; output %q", second.Destination(), dir, out.String())
 	}
 	if !strings.Contains(out.String(), dir) {
 		t.Fatalf("prompt does not show previous directory: %q", out.String())
+	}
+}
+
+// startReceiveLoop runs the receive loop on a server of its own. It returns
+// the server, where answers go, the output, and a way to quit the loop and
+// get what it returned.
+func startReceiveLoop(t *testing.T) (*server.Server, io.Writer, *output, func() error) {
+	t.Helper()
+	s := server.New("receiver", "test")
+	stdin, answer := io.Pipe()
+	t.Cleanup(func() { answer.Close() })
+	out := &output{}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	served := make(chan error, 1)
+	returned := make(chan error, 1)
+	go func() { returned <- receiveLoop(ctx, s, stdin, out, served) }()
+	quit := func() error {
+		cancel()
+		served <- nil
+		return <-returned
+	}
+	return s, answer, out, quit
+}
+
+// TestReceiveAsksWhileReceiving accepts a second offer while the first
+// transfer still runs. Progress pauses while the prompt is open, and two
+// running transfers print a line as each starts and ends.
+func TestReceiveAsksWhileReceiving(t *testing.T) {
+	s, answer, out, quit := startReceiveLoop(t)
+	dir := t.TempDir()
+
+	first := transfer.New(transfer.Incoming, "laptop", []string{"first"}, 100, transfer.Waiting)
+	s.Transfers.Add(first)
+	out.wait(t, `laptop wants to send: first\nDestination directory`)
+	io.WriteString(answer, dir+"\n")
+	out.wait(t, `accepted: 0%`)
+	first.Move(transfer.Receiving, transfer.Accepted)
+	out.wait(t, `receiving: 0%`)
+
+	second := transfer.New(transfer.Incoming, "phone", []string{"second"}, 100, transfer.Waiting)
+	s.Transfers.Add(second)
+	prompt := out.wait(t, `(?s)receiving: 0%.*phone wants to send: second\nDestination directory [^\n]*: $`)[0]
+	first.Done.Store(50)
+	time.Sleep(time.Second) // five ticks that would show 50% if progress didn't pause
+	if got := out.String(); !strings.HasSuffix(got, prompt) || first.Status() != transfer.Receiving {
+		t.Fatalf("progress cut into the prompt, or first stopped (%s): %q", first.Status(), got)
+	}
+	io.WriteString(answer, "\n")
+	out.wait(t, `decline\): Receiving: second\n$`)
+	if !second.Move(transfer.Receiving, transfer.Accepted) {
+		t.Fatalf("second is %s, want accepted", second.Status())
+	}
+	time.Sleep(500 * time.Millisecond)
+	if got := out.String(); strings.Contains(got, "50%") {
+		t.Fatalf("two running transfers showed live progress: %q", got)
+	}
+
+	first.Finish(nil)
+	out.wait(t, `Receiving: second\nSaved: first at [\d.]+ Mbps in \d+s\n`)
+	second.Done.Store(30)
+	out.wait(t, `Saved: first[^\n]*\n\rreceiving: 30%`) // second runs alone again, so it shows live progress
+	second.Finish(errors.New("The sender cancelled"))
+	out.wait(t, `\rfailed: 30% in 0s\nNot received: second\. The sender cancelled\.\n$`)
+
+	if err := quit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestReceiveShowsNewsAbovePrompt finishes a transfer and receives phone
+// text while an offer waits for an answer. Both show at once, above the
+// offer, which shows again.
+func TestReceiveShowsNewsAbovePrompt(t *testing.T) {
+	s, answer, out, quit := startReceiveLoop(t)
+
+	first := transfer.New(transfer.Incoming, "laptop", []string{"first"}, 100, transfer.Waiting)
+	s.Transfers.Add(first)
+	out.wait(t, `Destination directory`)
+	io.WriteString(answer, t.TempDir()+"\n")
+	out.wait(t, `accepted: 0%`)
+	first.Move(transfer.Receiving, transfer.Accepted)
+	first.Done.Store(100)
+	second := transfer.New(transfer.Incoming, "phone", []string{"second"}, 100, transfer.Waiting)
+	s.Transfers.Add(second)
+	prompt := `Destination directory [^\n]*: `
+	out.wait(t, `phone wants to send: second\n`+prompt+`$`)
+
+	first.Finish(nil)
+	text := transfer.New(transfer.Incoming, "phone", nil, 5, transfer.Receiving)
+	text.Kind = transfer.Text
+	s.Transfers.Add(text)
+	text.ReceiveText("hello")
+	out.wait(t, prompt+`\nSaved: first at [\d.]+ Mbps in 0s\n(\nphone sent text:\nhello\n)?\nphone wants to send: second\n`+prompt+`$`)
+	out.wait(t, `phone sent text:\nhello\n\nphone wants to send: second\n`+prompt+`$`)
+
+	io.WriteString(answer, "n\n")
+	out.wait(t, prompt+`Declined\.\n$`)
+	if err := quit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestReceiveStopsTransfersOnQuit stops an accepted transfer when Loka
+// quits, as Ctrl+C does.
+func TestReceiveStopsTransfersOnQuit(t *testing.T) {
+	s, answer, out, quit := startReceiveLoop(t)
+
+	tr := transfer.New(transfer.Incoming, "laptop", []string{"file"}, 100, transfer.Waiting)
+	s.Transfers.Add(tr)
+	out.wait(t, `Destination directory`)
+	io.WriteString(answer, t.TempDir()+"\n")
+	out.wait(t, `accepted: 0%`)
+	if err := quit(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); tr.Status() != transfer.Cancelled; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("status %s after quitting, want cancelled", tr.Status())
+		}
 	}
 }
 
@@ -529,16 +641,7 @@ func TestReceiveDefaultsToCurrentDirectory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	done := make(chan bool, 1)
-	go func() { done <- answerOffer(ctx, s, tr, answers, &out) }()
-	for tr.Status() == transfer.Waiting && ctx.Err() == nil {
-		time.Sleep(time.Millisecond)
-	}
-	if tr.Status() == transfer.Accepted {
-		tr.Finish(nil)
-	}
-	<-done
-	if tr.Destination() != current {
+	if accepted, ok := answerOffer(ctx, s, tr, answers, &out, nil); !accepted || !ok || tr.Destination() != current {
 		t.Fatalf("destination = %q, want %q; output %q", tr.Destination(), current, out.String())
 	}
 }
@@ -557,7 +660,7 @@ func TestReceiveDeclinesRememberedDestination(t *testing.T) {
 		} else {
 			answers <- "n"
 		}
-		answerOffer(context.Background(), s, next, answers, io.Discard)
+		answerOffer(context.Background(), s, next, answers, io.Discard, nil)
 		if next.Status() != transfer.Cancelled {
 			t.Fatalf("remembered=%v closed=%v: status %s", tc.remembered, tc.closed, next.Status())
 		}
@@ -893,6 +996,92 @@ func TestReceiveStreamsPhoneUpload(t *testing.T) {
 	received.wait(t, `complete: 100%`)
 	got, err := os.ReadFile(filepath.Join(destination, "file.bin"))
 	if err != nil || !bytes.Equal(got, payload) {
+		t.Fatalf("saved file: %d bytes, %v", len(got), err)
+	}
+	stop()
+	if c := <-code; c != 0 {
+		t.Fatalf("receive exited %d", c)
+	}
+}
+
+// TestReceiveTakesOfferDuringUpload keeps a phone upload half done while
+// loka send offers a directory. The receiver asks about it and saves it
+// before the upload ends, then saves the upload too.
+func TestReceiveTakesOfferDuringUpload(t *testing.T) {
+	stdin, answer := io.Pipe()
+	defer answer.Close()
+	received, stop, code := runLoka(t, stdin, "receive", "--port", "0")
+	port := received.wait(t, `on port (\d+)`)[1]
+	base := "https://127.0.0.1:" + port
+	client := browser(t)
+	t.Cleanup(client.CloseIdleConnections)
+	phoneDestination, sendDestination := t.TempDir(), t.TempDir()
+
+	payload := bytes.Repeat([]byte("x"), 1<<20)
+	offer := `{"items":["file.bin"],"size":` + strconv.Itoa(len(payload)) + `,"resume":true,"token":"` + receiveToken(t, port) + `"}`
+	resp, err := client.Post(base+"/peer/offer", "application/json", strings.NewReader(offer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var offered struct{ ID, Secret string }
+	err = json.NewDecoder(resp.Body).Decode(&offered)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	received.wait(t, `wants to send: file.bin\nDestination directory`)
+	io.WriteString(answer, phoneDestination+"\n")
+	received.wait(t, `accepted: 0%`)
+
+	body, upload := io.Pipe()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+"/peer/upload/"+offered.ID, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Transfer-Secret", offered.Secret)
+	uploaded := make(chan int, 1)
+	go func() {
+		resp, err := client.Do(req)
+		if err != nil {
+			uploaded <- 0
+			return
+		}
+		resp.Body.Close()
+		uploaded <- resp.StatusCode
+	}()
+	archive := tar.NewWriter(upload)
+	if err := archive.WriteHeader(&tar.Header{Name: "file.bin", Size: int64(len(payload)), Mode: 0o600}); err != nil {
+		t.Fatal(err)
+	}
+	half := len(payload) / 2
+	if _, err := archive.Write(payload[:half]); err != nil {
+		t.Fatal(err)
+	}
+	received.wait(t, `receiving: [1-9]\d?%`)
+
+	source := t.TempDir()
+	treetest.Write(t, source, map[string]string{"dir/a.txt": "a"})
+	sent, _, sendCode := runLoka(t, nil, "send", filepath.Join(source, "dir"), "--to", "127.0.0.1", "--peer-port", port)
+	received.wait(t, `wants to send: dir\nPairing code \d{3} \d{3}\. Check that the sender shows the same\.\nDestination directory`)
+	io.WriteString(answer, sendDestination+"\n")
+	if c := <-sendCode; c != 0 {
+		t.Fatalf("send exited %d, output %q", c, sent.String())
+	}
+	received.wait(t, `Receiving: dir\n(?:.*\n)*Saved: dir at [\d.]+ Mbps in \d+s\n`)
+	treetest.Same(t, treetest.Read(t, sendDestination), treetest.Read(t, source))
+
+	if _, err := archive.Write(payload[half:]); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	upload.Close()
+	if status := <-uploaded; status != http.StatusOK {
+		t.Fatalf("upload: HTTP %d, output %q", status, received.String())
+	}
+	received.wait(t, `\rcomplete: 100% at [\d.]+ Mbps in \d+s\nSaved: file\.bin\n`) // file.bin ran alone, so its progress line showed the speed
+	if got, err := os.ReadFile(filepath.Join(phoneDestination, "file.bin")); err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("saved file: %d bytes, %v", len(got), err)
 	}
 	stop()
