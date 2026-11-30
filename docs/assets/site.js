@@ -115,11 +115,11 @@
     { out: "192.0.2.20" },
     { cmd: "loka devices" },
     { out: "Living Room PC  192.0.2.22:45873" },
-    { out: "Studio Laptop  192.0.2.21:45873  (remembered, ID B4V7MC2P)" },
+    { out: "Studio Laptop  192.0.2.21:45873  (remembered, ID silver-otter)" },
     { cmd: "loka s holiday.mp4" },
     { out: "Searching for devices on the local network..." },
     { out: "  1. Living Room PC  192.0.2.22:45873" },
-    { out: "  2. Studio Laptop  192.0.2.21:45873  (remembered, ID B4V7MC2P)" },
+    { out: "  2. Studio Laptop  192.0.2.21:45873  (remembered, ID silver-otter)" },
     { out: "Enter a device number or q to cancel: 1" },
     { progress: ["pairing: 0%"] },
     { out: "Living Room PC is a new device, not seen before. Make sure it's the one you meant." },
@@ -134,7 +134,7 @@
         "complete: 100% at 312.4 Mbps in 6s",
       ],
     },
-    { out: "Use --id K7M4Q2VN to send to Living Room PC again." },
+    { out: "Use --id red-fox to send to Living Room PC again." },
     { cmd: "loka share ~/Documents/itinerary.pdf" },
     { out: "Open this on a phone or in a browser:" },
     { qr: QR },
@@ -181,7 +181,7 @@
       textQr: "Open on a phone",
       phoneQr: "Receive from a phone",
       demoAddress: "This QR code uses an example address.",
-      help: "Loka encrypts transfers. Compare the pairing codes on both computers the first time you send. Phones can use Loka's certificate to check which computer answered.",
+      help: "Loka encrypts transfers. Compare the pairing codes on both devices the first time you send. Phones can use Loka's certificate to check which device answered.",
       helpMore: "Read about certificates and pairing codes",
       stop: "Stop sharing",
     },
@@ -209,7 +209,7 @@
       textQr: "Відкрити на телефоні",
       phoneQr: "Отримати з телефона",
       demoAddress: "У цьому QR-коді наведено адресу для прикладу.",
-      help: "Loka шифрує передавання. Першого разу звірте коди з’єднання на обох комп’ютерах. Сертифікат Loka дає телефону змогу перевірити, який комп’ютер відповів.",
+      help: "Loka шифрує передавання. Першого разу звірте коди з’єднання на обох пристроях. Сертифікат Loka дає телефону змогу перевірити, який пристрій відповів.",
       helpMore: "Про сертифікати й коди з’єднання",
       stop: "Закрити доступ",
     },
@@ -670,7 +670,10 @@
     } catch {
       return; // the buttons already point at the releases page
     }
-    for (const badge of document.querySelectorAll("[data-version]")) badge.textContent = release.tag;
+    for (const badge of document.querySelectorAll("[data-version]")) {
+      badge.textContent = release.tag;
+      badge.hidden = false;
+    }
     const file = (suffix) =>
       Object.entries(release.files).find(([name]) => name.endsWith(suffix))?.[1];
     const links = {

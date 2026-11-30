@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Loka: share files and text on your local network</title>
-    <meta name="description" content="Share files, directories and text on your local network. Use a browser or terminal. Loka runs on Linux, Windows and macOS." />
+    <meta name="description" content="Encrypted local sharing of files, directories and text via browser or CLI. One executable for Linux, Windows or macOS. Phones connect in a browser." />
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
     <link rel="canonical" href="https://sprytnyk.github.io/loka/" />
     <link rel="alternate" hreflang="en" href="https://sprytnyk.github.io/loka/" />
@@ -13,7 +13,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Loka" />
     <meta property="og:title" content="Loka: share files and text on your local network" />
-    <meta property="og:description" content="Share files, directories and text on your local network. Use a browser or terminal. Loka runs on Linux, Windows and macOS." />
+    <meta property="og:description" content="Encrypted local sharing of files, directories and text via browser or CLI. One executable for Linux, Windows or macOS. Phones connect in a browser." />
     <meta property="og:url" content="https://sprytnyk.github.io/loka/" />
     <meta property="og:image" content="https://sprytnyk.github.io/loka/loka.png" />
     <meta property="og:image:width" content="1200" />
@@ -26,7 +26,7 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Loka",
-        "description": "Share files, directories and text on your local network. Use a browser or terminal. Loka runs on Linux, Windows and macOS.",
+        "description": "Encrypted local sharing of files, directories and text via browser or CLI. One executable for Linux, Windows or macOS. Phones connect in a browser.",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Linux, Windows, macOS",
         "url": "https://sprytnyk.github.io/loka/",
@@ -82,12 +82,10 @@
 
     <main>
       <div class="hero wrap">
-        <h1>Share files and text on your local network</h1>
+        <h1>Share files, directories and text on your local network</h1>
         <p class="lead">
-          Run one executable on Linux, Windows or macOS. Loka finds other computers on your
-          network and sends files, directories and text directly over an encrypted connection.
-          Send and receive in your phone's browser. On a computer, use the browser or
-          terminal. Transfers work without internet access or an account.
+          Use a browser or CLI for encrypted transfers. Loka runs as a single executable
+          on Linux, Windows and macOS. On a phone, just open a Loka link in your browser.
         </p>
         <div data-downloads>
           <div class="downloads">
@@ -107,7 +105,7 @@
             <div class="m-header">
               <div class="m-brand">
                 <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6M4 7h5M4 17h5" /></svg></span><span class="m-name">loka</span
-                ><span class="m-version" data-version>v0.3.0</span>
+                ><span class="m-version" data-version hidden></span>
               </div>
               <div class="m-controls">
                 <span class="m-badge">This device: Studio Desktop</span>
@@ -239,8 +237,8 @@
           </div>
           <div class="steps">
             <div class="card step">
-              <h3>Run Loka on both computers</h3>
-              <p>Loka finds the other computer on your local network.</p>
+              <h3>Run Loka on both devices</h3>
+              <p>Loka finds the other device on your local network.</p>
             </div>
             <div class="card step">
               <h3>Pick files and a device</h3>
@@ -252,8 +250,8 @@
             <div class="card step">
               <h3>Accept the transfer</h3>
               <p>
-                Choose where to save the files on the receiving computer. The first time,
-                check that both computers show the same pairing code before you accept.
+                Choose where to save the files on the receiving device. The first time,
+                check that both devices show the same pairing code before you accept.
               </p>
             </div>
           </div>
@@ -275,9 +273,9 @@
               ></span>
               <h3>Encrypted transfers</h3>
               <p>
-                When both computers run Loka, each remembers the other's certificate after
+                When both devices run Loka, each remembers the other's certificate after
                 the first transfer. Loka refuses a transfer if that certificate changes.
-                On a phone, install Loka's certificate to let the browser verify your computer.
+                On a phone, install Loka's certificate so the browser can verify the device running Loka.
               </p>
             </div>
             <div class="card">
@@ -289,7 +287,7 @@
               <h3>Send from a phone</h3>
               <p>
                 Select <strong>Receive from a phone</strong> and scan the QR code to send
-                files or text from the phone's browser. Accept file offers on the computer.
+                files or text from the phone's browser. Accept file offers on the receiving device.
               </p>
             </div>
             <div class="card">
@@ -313,8 +311,8 @@
               ></span>
               <h3>Find devices on the same network</h3>
               <p>
-                Loka lists other computers running Loka on your network. If a computer is
-                missing from the list, enter its address.
+                At startup, Loka looks for other devices running Loka on your network.
+                If a device is missing from the list, enter its address.
               </p>
             </div>
             <div class="card">
@@ -383,38 +381,17 @@
             </div>
             <ul>
               <li>
-                Run <code>loka s holiday.mp4</code> and pick a device by number. The number
-                applies to the list on screen. After a successful send to a new device, Loka
-                prints its ID, two words like <code>red-fox</code>. Use
-                <code>loka s holiday.mp4 --id red-fox</code> to send to it again without
-                searching the network.
+                Run <code>loka s holiday.mp4</code> and pick a device by number.
+                To send again, add its ID, for example <code>--id red-fox</code>.
               </li>
               <li>
-                Use <code>--device NAME</code> to send to a remembered device by name or
-                <code>--to ADDRESS</code> to give its address. To pipe in text,
-                use <code>--stdin</code> with <code>--id</code>, <code>--device</code> or <code>--to</code>.
+                <code>loka r</code> receives files and text. You can accept new offers during a transfer.
               </li>
               <li>
-                <code>loka devices</code> lists devices on the same network and shows the IDs
-                for remembered devices after checking their certificates. <code>loka me</code>
-                shows your device's name and local addresses.
+                <code>loka share holiday.mp4</code> prints a download link and QR code.
               </li>
               <li>
-                Run <code>loka r</code> or <code>loka receive</code> to receive files and text.
-                Loka asks where to save files and prints incoming text.
-                Press Enter to use the current directory the first time or the last destination after that.
-                Enter <code>n</code> to decline a file.
-                On your phone, scan the QR code from the terminal and choose <strong>Text</strong>.
-              </li>
-              <li>
-                <code>loka share</code> prints an HTTP link, its QR code and an HTTPS link for
-                each local address. It also prints a <code>curl</code> command that stops
-                if another device answers.
-                The link works until you press Ctrl+C.
-              </li>
-              <li>
-                <code>loka -h</code> lists commands. Run <code>loka COMMAND -h</code> for
-                its options, for example <code>loka s -h</code>. <code>loka -v</code> prints the version.
+                <code>loka -h</code> lists all commands. <code>loka s -h</code> shows send options.
               </li>
             </ul>
           </div>
@@ -438,7 +415,7 @@
               <thead>
                 <tr>
                   <th scope="col">Tool</th>
-                  <th scope="col">What you run on a computer</th>
+                  <th scope="col">What you run on a device</th>
                   <th scope="col">Browser on another device</th>
                   <th scope="col">Where it works</th>
                   <th scope="col">File encryption</th>
@@ -448,7 +425,7 @@
                 <tr>
                   <th scope="row"><a href="https://github.com/sprytnyk/loka/releases/latest">Loka</a></th>
                   <td>One file with a built-in web page and terminal commands</td>
-                  <td>Send and receive in a browser on the same network. You accept each upload to the computer.</td>
+                  <td>Send and receive in a browser on the same network. Accept each upload in Loka.</td>
                   <td>Finds other Loka devices on the same network. Works without internet access.</td>
                   <td>End-to-end encrypted</td>
                 </tr>
@@ -484,7 +461,7 @@
                   <th scope="row"><a href="https://wanetty.github.io/upgopher/">Upgopher</a></th>
                   <td>One file with a built-in web page</td>
                   <td>Upload and download from the shared directory.</td>
-                  <td>Connect to the computer on your local network. You can also set up access over the internet.</td>
+                  <td>Connect to the device running Upgopher on your local network. You can also set up access over the internet.</td>
                   <td>Optional HTTPS and browser file encryption</td>
                 </tr>
                 <tr>
@@ -523,7 +500,7 @@
             <summary>How do I run Loka?</summary>
             <div>
               <p>
-                Download the archive for your computer from
+                Download the archive for your device from
                 <a href="https://github.com/sprytnyk/loka/releases/latest">Releases</a> and
                 unpack it. On Windows, double-click <code>loka.exe</code>. On Linux or macOS,
                 run <code>./loka</code> from the unpacked directory. To run Loka from any
@@ -554,9 +531,9 @@
             <summary>How do I send from a phone?</summary>
             <div>
               <p>
-                On the computer, select <strong>Receive from a phone</strong>. Scan the QR code
-                with the phone's camera. Choose files or a directory and send them. The computer
-                asks you to accept. On iPhone and iPad, choose files because their browsers
+                In Loka, select <strong>Receive from a phone</strong>. Scan the QR code with the
+                phone's camera. Choose files or a directory and send them. Accept the files on
+                the receiving device. On iPhone and iPad, choose files because their browsers
                 can't select directories.
               </p>
               <p>
@@ -569,17 +546,17 @@
             <summary>Why does the phone ask to install a certificate?</summary>
             <div>
               <p>
-                The certificate lets your phone's browser check which computer answered.
+                The certificate lets your phone's browser check which device answered.
                 Install it once to open Loka over HTTPS without a warning. If you skip it,
                 Loka still encrypts the connection and the browser warns that it can't verify
                 which device answered.
               </p>
               <p>
                 The certificate only covers local network addresses, so someone can't use it
-                to pose as a website. Loka leaves the computer's trusted certificates alone.
-                Open Loka's help on the computer to see the fingerprint in two rows.
-                The <a href="https://github.com/sprytnyk/loka#safety">README</a> shows how to
-                check the certificate's fingerprint before you trust it.
+                to pose as a website. Loka leaves trusted certificates alone on the device where
+                it runs. Open Loka's help there to see the fingerprint in two rows.
+                The <a href="https://github.com/sprytnyk/loka#browser-links-and-certificates">README</a>
+                shows how to check the certificate's fingerprint before you trust it.
               </p>
             </div>
           </details>
@@ -587,20 +564,20 @@
             <summary>What is the pairing code for?</summary>
             <div>
               <p>
-                Two computers running Loka show a six-digit code the first time they connect.
+                Two devices running Loka show a six-digit code the first time they connect.
                 Compare the codes before accepting. A mismatch means another device could be
                 forwarding the connection. After the first transfer, each Loka remembers the
                 other's certificate and refuses a transfer if it changes. On a phone, the
-                browser verifies your computer using the certificate you install.
+                browser verifies the device running Loka using the certificate you install.
               </p>
             </div>
           </details>
           <details>
-            <summary>The computers can't see each other. What now?</summary>
+            <summary>The devices can't see each other. What now?</summary>
             <div>
               <p>
                 Some Wi-Fi networks, especially guest networks, block connections between devices.
-                Try another network, or enter the other computer's address and port by hand. On
+                Try another network, or enter the other device's address and port by hand. On
                 Windows, allow Loka through the firewall when asked. If the default port is
                 busy, <code>loka --port 0</code> picks a free port automatically. You can also
                 choose a port, for example with <code>loka --port 45000</code>.
@@ -624,7 +601,7 @@
               <p>
                 Files go directly between devices on your network. Loka doesn't track you.
                 It opens its page at <code>http://127.0.0.1</code>, an address that only works
-                on your computer. <a href="https://github.com/sprytnyk/loka/blob/main/PROTOCOL.md">PROTOCOL.md</a>
+                on the device running Loka. <a href="https://github.com/sprytnyk/loka/blob/main/PROTOCOL.md">PROTOCOL.md</a>
                 describes how devices connect and transfer files.
               </p>
             </div>
@@ -663,6 +640,6 @@
       </div>
     </footer>
 
-    <script src="assets/site.js?v=terminal-picker-1"></script>
+    <script src="assets/site.js?v=terminal-picker-3"></script>
   </body>
 </html>

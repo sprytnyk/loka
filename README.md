@@ -7,11 +7,9 @@
 [![Linux test coverage](https://codecov.io/gh/sprytnyk/loka/branch/main/graph/badge.svg)](https://codecov.io/gh/sprytnyk/loka)
 ![AI-assisted](https://img.shields.io/badge/AI-assisted-orange)
 
-Loka sends files, directories, and text directly between devices on your
-local network. It finds other computers running Loka and encrypts each
-transfer. You don't need internet access or an account.
-
-Use it from the terminal or from a browser on your computer or phone.
+Share files, directories, and text on your local network. Use a browser or CLI
+for encrypted transfers. Loka runs as a single executable on Linux, Windows,
+and macOS. On a phone, just open a Loka link in your browser.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/loka.png">
