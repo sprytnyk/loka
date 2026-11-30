@@ -19,9 +19,9 @@ the TCP port it listens on. Loka removes a device from the list after
 12 seconds without an announcement. Anyone on the network can send
 these messages, so Loka uses them only to find addresses.
 
-To list devices without waiting for their next announcement,
-`loka send` and `loka devices` send a query to the same address each
-time they search:
+To list devices without waiting for their next announcement, Loka sends
+a query to the same address. It sends one when it starts, and
+`loka send` and `loka devices` send one each time they search:
 
 ```json
 {"service": "loka", "query": true, "id": "…"}

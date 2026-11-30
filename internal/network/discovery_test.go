@@ -146,3 +146,34 @@ func answeringDevice(t *testing.T, port int, id string) {
 	go d.Announce(t.Context())
 	time.Sleep(2 * answerGap)
 }
+
+// TestStartingDeviceAsks starts a device next to one already running. The
+// new device must list it at once, not at its next announcement, and say
+// it's searching until searchFor passes.
+func TestStartingDeviceAsks(t *testing.T) {
+	port := freeUDPPort(t)
+	answeringDevice(t, port, "b")
+	a := New(Announcement{ID: "a", Name: "alpha", Port: 1})
+	a.port = port
+	listener, err := a.joinGroup()
+	if err != nil {
+		t.Skip("multicast is unavailable:", err)
+	}
+	if a.Searching() {
+		t.Fatal("searching before it asked")
+	}
+	go a.serve(t.Context(), listener)
+	start := time.Now()
+	go a.Announce(t.Context())
+	peers := waitForPeers(a, 1)
+	if took := time.Since(start); len(peers) != 1 || peers[0].ID != "b" || took > searchFor {
+		t.Fatalf("found %+v after %v", peers, took)
+	}
+	if !a.Searching() {
+		t.Fatal("not searching right after asking")
+	}
+	time.Sleep(searchFor)
+	if a.Searching() {
+		t.Fatal("still searching after searchFor")
+	}
+}

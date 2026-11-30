@@ -62,6 +62,7 @@ type Discovery struct {
 	peers       map[string]Peer
 	listenErr   string
 	announceErr string
+	askedAt     time.Time // when this device last asked for devices
 }
 
 // New makes a Discovery that announces self.
@@ -166,7 +167,8 @@ func (d *Discovery) joinGroup() (net.PacketConn, error) {
 }
 
 // Announce tells other devices about this one until ctx is done, every
-// few seconds and whenever one asks.
+// few seconds and whenever one asks. It first asks the devices already
+// running to announce themselves, so this device lists them at once.
 func (d *Discovery) Announce(ctx context.Context) {
 	payload, _ := json.Marshal(d.self)
 	m, err := newMulticaster(d.port)
@@ -187,6 +189,7 @@ func (d *Discovery) Announce(ctx context.Context) {
 		last = time.Now()
 	}
 	announce()
+	defer d.ask(m).Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -238,7 +241,18 @@ func (d *Discovery) ask(m *multicaster) *time.Timer {
 	if !m.send(query) {
 		d.setAnnounceErr("Could not ask for devices. Check your firewall and network connection.")
 	}
+	d.mu.Lock()
+	d.askedAt = time.Now()
+	d.mu.Unlock()
 	return time.AfterFunc(askAgain, func() { m.send(query) })
+}
+
+// Searching says whether this device asked for devices within searchFor,
+// so their answers may still be coming.
+func (d *Discovery) Searching() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return time.Since(d.askedAt) < searchFor
 }
 
 // multicaster sends datagrams to the discovery group on every interface.

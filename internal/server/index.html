@@ -1069,7 +1069,7 @@ function renderPeers(data) {
   const list = $('peers');
   const markup = data.peers.length
     ? data.peers.map(peer => `<div class="item row"><span><strong>${escapeHtml(peer.name)}</strong><br><small>${escapeHtml(peer.host)}</small></span><button data-host="${escapeHtml(peer.host)}" data-port="${peer.port}" data-id="${escapeHtml(peer.id)}">${escapeHtml(t('send'))}</button></div>`).join('')
-    : `<p>${escapeHtml(data.discovery_error ? fromServer(data.discovery_error) : t('noDevices'))}</p>`;
+    : `<p>${escapeHtml(data.discovery_error ? fromServer(data.discovery_error) : t(data.searching ? 'lookingForDevices' : 'noDevices'))}</p>`;
   if (markup === renderedPeers) return;
   const active = document.activeElement;
   const focused = list.contains(active) ? active.dataset : null;
@@ -1324,10 +1324,12 @@ function renderLinks(shared, addresses) {
   $('links').innerHTML = markup;
   renderedLinks = markup;
 }
+let searching = false; // answers to the server's query may still come
 // refresh shows the latest state and reports whether a transfer is under
 // way.
 async function refresh() {
   const data = await api('/api/state');
+  searching = data.searching;
   forgetSentItems(data.transfers);
   deviceName = data.name;
   addresses = data.addresses;
@@ -1354,10 +1356,11 @@ async function poll() {
   return active;
 }
 // Refresh every second while something moves, so progress and speed stay
-// current, and every three seconds otherwise.
+// current, and while devices may still answer. Otherwise refresh every
+// three seconds.
 async function pollPeriodically() {
   const active = await poll();
-  setTimeout(pollPeriodically, active ? 1000 : 3000);
+  setTimeout(pollPeriodically, active || searching ? 1000 : 3000);
 }
 // Receiving from a phone: its browser opens this device's address and gets
 // the phone view below.

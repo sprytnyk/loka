@@ -701,6 +701,7 @@ type state struct {
 	Addresses      []string        `json:"addresses"`
 	Destination    string          `json:"destination"`
 	DiscoveryError string          `json:"discovery_error"`
+	Searching      bool            `json:"searching"` // answers to this device's query may still come
 	Warnings       []string        `json:"warnings,omitempty"`
 }
 
@@ -713,6 +714,7 @@ func (s *Server) state(w http.ResponseWriter, _ *http.Request) {
 	if s.Devices != nil {
 		peers, problem := s.Devices.List()
 		st.DiscoveryError = problem
+		st.Searching = s.Devices.Searching()
 		if peers != nil {
 			st.Peers = peers
 		}
