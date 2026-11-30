@@ -196,6 +196,8 @@ loka forget my-laptop
   links work until you press Ctrl+C. Use `--address` to print links for just
   one address.
 - `forget` removes a device from the remembered list, by its name or ID.
+  If a two-word ID matches more than one device, Loka forgets none and
+  lists them by full ID, so you can pick one.
 
 The `curl` command uses `-k` because curl doesn't trust Loka's certificate by
 default. The `--pinnedpubkey` option checks that the server presents the

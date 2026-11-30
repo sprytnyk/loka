@@ -855,6 +855,83 @@ func TestForgetCommand(t *testing.T) {
 	}
 }
 
+// TestForgetRefusesAmbiguousIDs checks that a two-word ID forgets nothing
+// when two devices share it, or another device uses it as its name. Loka
+// lists the devices by full ID instead. A full ID still forgets one.
+func TestForgetRefusesAmbiguousIDs(t *testing.T) {
+	previousConfigDir := configDir
+	dir := t.TempDir()
+	configDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { configDir = previousConfigDir })
+	store, err := openTrust()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := sameNickname(t)
+	nickname := trust.Nickname(first)
+	for _, d := range []trust.Device{
+		{ID: first, Name: "laptop", Fingerprint: "1"},
+		{ID: second, Name: "phone", Fingerprint: "2"},
+	} {
+		if err := store.Remember(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remembered := func() []string {
+		devices, _ := store.Devices()
+		var ids []string
+		for _, d := range devices {
+			ids = append(ids, d.ID)
+		}
+		return ids
+	}
+
+	var out bytes.Buffer
+	code := run(context.Background(), []string{"forget", strings.ToUpper(nickname)}, nil, &out, &out)
+	if code != 1 || !strings.Contains(out.String(), "forgot none") ||
+		!strings.Contains(out.String(), "laptop  "+first) || !strings.Contains(out.String(), "phone  "+second) {
+		t.Fatalf("shared nickname: got %d %q", code, out.String())
+	}
+	if got := remembered(); len(got) != 2 {
+		t.Fatalf("shared nickname forgot some: left %v", got)
+	}
+
+	// A full ID picks one, even when another device took it as its name.
+	store.Remember(trust.Device{ID: "c", Name: first, Fingerprint: "3"})
+	out.Reset()
+	if code := run(context.Background(), []string{"forget", first}, nil, &out, &out); code != 0 || out.String() != "Forgot laptop.\n" {
+		t.Fatalf("full ID: got %d %q", code, out.String())
+	}
+	if got := remembered(); !slices.Equal(got, []string{second, "c"}) {
+		t.Fatalf("full ID: left %v", got)
+	}
+
+	// Now one device has the nickname, but another has it as its name.
+	store.Remember(trust.Device{ID: "d", Name: nickname, Fingerprint: "4"})
+	out.Reset()
+	code = run(context.Background(), []string{"forget", nickname}, nil, &out, &out)
+	if code != 1 || !strings.Contains(out.String(), "phone  "+second) || !strings.Contains(out.String(), nickname+"  d") {
+		t.Fatalf("nickname as a name: got %d %q", code, out.String())
+	}
+	if got := remembered(); len(got) != 3 {
+		t.Fatalf("nickname as a name forgot some: left %v", got)
+	}
+}
+
+// sameNickname finds two IDs with the same two-word nickname.
+func sameNickname(t *testing.T) (string, string) {
+	seen := map[string]string{}
+	for i := range 100000 {
+		id := "device-" + strconv.Itoa(i)
+		if other, ok := seen[trust.Nickname(id)]; ok {
+			return other, id
+		}
+		seen[trust.Nickname(id)] = id
+	}
+	t.Fatal("no two IDs share a nickname")
+	return "", ""
+}
+
 // TestDevicesChecksRememberedCertificates runs a device and checks that
 // loka devices labels it remembered only when its certificate matches.
 func TestDevicesChecksRememberedCertificates(t *testing.T) {

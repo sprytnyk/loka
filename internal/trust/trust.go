@@ -320,6 +320,16 @@ func (s *Store) Remember(d Device) error {
 
 // Forget drops the devices that match and returns them.
 func (s *Store) Forget(match func(Device) bool) ([]Device, error) {
+	return s.ForgetChosen(func(devices []Device) ([]Device, error) {
+		return slices.DeleteFunc(devices, func(d Device) bool { return !match(d) }), nil
+	})
+}
+
+// ForgetChosen passes all the remembered devices to choose, then drops
+// the ones it returns and returns them. It holds the lock from reading the
+// list until saving it, so no other change lands in between. An error from
+// choose forgets nothing.
+func (s *Store) ForgetChosen(choose func([]Device) ([]Device, error)) ([]Device, error) {
 	unlock, err := s.lockDevices()
 	if err != nil {
 		return nil, err
@@ -329,9 +339,13 @@ func (s *Store) Forget(match func(Device) bool) ([]Device, error) {
 	if err != nil {
 		return nil, err
 	}
+	chosen, err := choose(slices.Clone(devices))
+	if err != nil || len(chosen) == 0 {
+		return nil, err
+	}
 	var forgotten []Device
 	devices = slices.DeleteFunc(devices, func(d Device) bool {
-		if match(d) {
+		if slices.ContainsFunc(chosen, func(c Device) bool { return c.ID == d.ID }) {
 			forgotten = append(forgotten, d)
 			return true
 		}

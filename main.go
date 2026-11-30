@@ -713,7 +713,9 @@ func forgetCommand(nameOrID string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	forgotten, err := store.Forget(func(d trust.Device) bool { return d.Name == nameOrID || trust.MatchesID(d.ID, nameOrID) })
+	forgotten, err := store.ForgetChosen(func(devices []trust.Device) ([]trust.Device, error) {
+		return devicesToForget(devices, nameOrID)
+	})
 	if err != nil {
 		return err
 	}
@@ -726,6 +728,28 @@ func forgetCommand(nameOrID string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "Forgot %d devices named %s.\n", len(forgotten), nameOrID)
 	}
 	return nil
+}
+
+// devicesToForget picks the devices loka forget NAME|ID means. A full ID
+// picks that device alone. A nickname picks one device only when no other
+// device has it as nickname or name, since nicknames can repeat and
+// anyone can pick a name. Otherwise a name picks every device with it.
+// When it can't tell which device is meant, it forgets none and lists
+// them by full ID instead.
+func devicesToForget(devices []trust.Device, nameOrID string) ([]trust.Device, error) {
+	if i := slices.IndexFunc(devices, func(d trust.Device) bool { return d.ID == nameOrID }); i >= 0 {
+		return devices[i : i+1], nil
+	}
+	byNickname := func(d trust.Device) bool { return trust.MatchesID(d.ID, nameOrID) }
+	matches := slices.DeleteFunc(slices.Clone(devices), func(d trust.Device) bool { return !byNickname(d) && d.Name != nameOrID })
+	if len(matches) == 1 || !slices.ContainsFunc(matches, byNickname) {
+		return matches, nil
+	}
+	var list strings.Builder
+	for _, d := range matches {
+		fmt.Fprintf(&list, "\n  %s  %s", displayPeerName(d.Name), d.ID)
+	}
+	return nil, fmt.Errorf("%q matches more than one remembered device, so Loka forgot none. Forget one by its full ID:%s", nameOrID, list.String())
 }
 
 func shareCommand(ctx context.Context, o options, stdout io.Writer) error {
