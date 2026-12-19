@@ -943,7 +943,7 @@ for (const id of ['text', 'phone-text-box']) {
 
 // paths returns the paths to send. Dropped items are uploaded first, since
 // the browser does not say where they are.
-async function paths(items = selected) {
+async function paths(items) {
   if (!items.length) throw Error(t('chooseFirst'));
   const sessions = new Map();
   const result = [];
@@ -1002,7 +1002,7 @@ $('peers').onclick = e => {
   if (button) send(button.dataset.host, button.dataset.port, button, button.dataset.id);
 };
 $('share').onclick = e => run(e.target, async () => {
-  await api('/api/share', sendKind === 'text' ? {text: checkedText(textValue($('text')))} : {paths: await paths()});
+  await api('/api/share', sendKind === 'text' ? {text: checkedText(textValue($('text')))} : {paths: await paths([...selected])});
   await refresh();
 });
 $('transfers').onclick = e => {
