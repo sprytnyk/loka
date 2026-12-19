@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"io"
 	"net"
@@ -331,6 +332,45 @@ func TestReceiverCancelReachesALiveSender(t *testing.T) {
 func TestReceiverCancelDuringUpload(t *testing.T) {
 	receiver, base := startServer(t)
 	destination := t.TempDir()
+	in, pw, answer := stalledUpload(t, receiver, base, destination)
+	defer pw.Close()
+	api(t, receiver, base, "/api/cancel", map[string]string{"id": in.ID}, nil)
+	if err := <-answer; err == nil || !strings.Contains(err.Error(), "cancelled") {
+		t.Fatalf("sender was told %v", err)
+	}
+	if got := in.Status(); got != transfer.Cancelled {
+		t.Fatalf("status %q", got)
+	}
+	if entries, err := os.ReadDir(destination); err != nil || len(entries) != 0 {
+		t.Fatalf("a cancelled transfer left %v behind: %v", entries, err)
+	}
+}
+
+func TestShutdownDuringUpload(t *testing.T) {
+	s := New("receiver", "test")
+	s.Trust = openTrust(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	served := make(chan error, 1)
+	go func() { served <- s.Serve(ctx, ln) }()
+	destination := t.TempDir()
+	_, pw, _ := stalledUpload(t, s, "http://"+ln.Addr().String(), destination)
+	defer pw.Close()
+	cancel()
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(destination); err != nil || len(entries) != 0 {
+		t.Fatalf("shutdown left %v behind: %v", entries, err)
+	}
+}
+
+func stalledUpload(t *testing.T, receiver *Server, base, destination string) (*transfer.Transfer, *io.PipeWriter, <-chan error) {
+	t.Helper()
 	source := t.TempDir()
 	treetest.Write(t, source, map[string]string{"file": strings.Repeat("x", 4096)})
 	entries, _, size, _ := transfer.Collect([]string{filepath.Join(source, "file")})
@@ -364,15 +404,5 @@ func TestReceiverCancelDuringUpload(t *testing.T) {
 
 	in := receiver.Transfers.Get(reply.ID)
 	waitFor(t, "bytes to arrive", func() bool { return in.Done.Load() > 0 })
-	api(t, receiver, base, "/api/cancel", map[string]string{"id": reply.ID}, nil)
-	if err := <-answer; err == nil || !strings.Contains(err.Error(), "cancelled") {
-		t.Fatalf("sender was told %v", err)
-	}
-	pw.Close()
-	if got := in.Status(); got != transfer.Cancelled {
-		t.Fatalf("status %q", got)
-	}
-	if entries, _ := os.ReadDir(destination); len(entries) != 0 {
-		t.Fatalf("a cancelled transfer left %v behind", entries)
-	}
+	return in, pw, answer
 }

@@ -48,6 +48,8 @@ type Server struct {
 	destination atomic.Pointer[string] // the last accepted destination
 
 	offerMu  sync.Mutex // makes counting and adding an offer one step
+	stopping bool
+	uploads  sync.WaitGroup
 	pairings pairingLimits
 }
 
@@ -81,13 +83,23 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	plain, secure := network.Split(ln, s.Trust.ServerConfig())
 	listeners := []net.Listener{plain, secure}
+	stopped := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
+		defer close(stopped)
+		s.offerMu.Lock()
+		s.stopping = true
+		s.offerMu.Unlock()
+		for _, t := range s.Transfers.All() {
+			if t.Direction == transfer.Incoming {
+				t.Stop()
+			}
+		}
 		shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdown)
 		srv.Close()
+		s.uploads.Wait()
 	})
-	defer stop()
 	ended := make(chan error, len(listeners))
 	for _, l := range listeners {
 		go func() { ended <- srv.Serve(l) }()
@@ -98,6 +110,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 			first = err
 			srv.Close() // stop the other listener too
 		}
+	}
+	if !stop() {
+		<-stopped
 	}
 	return first
 }
@@ -621,14 +636,25 @@ func (s *Server) peerCancel(w http.ResponseWriter, _ *http.Request, t *transfer.
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+func (s *Server) beginUpload(t *transfer.Transfer) bool {
+	s.offerMu.Lock()
+	defer s.offerMu.Unlock()
+	if s.stopping || !t.Move(transfer.Receiving, transfer.Accepted) {
+		return false
+	}
+	s.uploads.Add(1)
+	return true
+}
+
 func (s *Server) peerUpload(w http.ResponseWriter, r *http.Request, t *transfer.Transfer) {
 	// When the upload stops early, answer at once and drop the connection,
 	// rather than first reading the rest of the stream.
 	w.Header().Set("Connection", "close")
-	if !t.Move(transfer.Receiving, transfer.Accepted) {
+	if !s.beginUpload(t) {
 		writeError(w, http.StatusConflict, errors.New("The transfer is not accepted"))
 		return
 	}
+	defer s.uploads.Done()
 	network.Prove(r.Context())
 	if t.Kind == transfer.Text {
 		receiveText(w, r, t)
