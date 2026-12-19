@@ -75,7 +75,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "devices":
 		err = devicesCommand(ctx, stdout)
 	case "me":
-		printMe(stdout, hostname(), network.LocalAddresses())
+		err = meCommand(stdout)
 	case "share":
 		err = shareCommand(ctx, o, stdout)
 	case "forget":
@@ -88,8 +88,22 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return 0
 }
 
-func printMe(w io.Writer, name string, addresses []string) {
-	fmt.Fprintln(w, name)
+func deviceLabel(name string, store *trust.Store) string {
+	label := displayPeerName(name)
+	if store != nil {
+		label += "  ID: " + trust.Nickname(store.ID)
+	}
+	return label
+}
+
+func meCommand(w io.Writer) error {
+	store, err := openTrust()
+	fmt.Fprintln(w, deviceLabel(hostname(), store))
+	printAddresses(w, network.LocalAddresses())
+	return err
+}
+
+func printAddresses(w io.Writer, addresses []string) {
 	if len(addresses) == 0 {
 		fmt.Fprintln(w, "No local addresses found.")
 	}
@@ -246,7 +260,7 @@ func openTrust() (*trust.Store, error) {
 }
 
 // startDevice runs the server with discovery, as serve and receive do.
-func startDevice(ctx context.Context, port int) (*server.Server, net.Listener, int, error) {
+func startDevice(ctx context.Context, name string, port int) (*server.Server, net.Listener, int, error) {
 	store, err := openTrust()
 	if err != nil {
 		return nil, nil, 0, err
@@ -255,7 +269,6 @@ func startDevice(ctx context.Context, port int) (*server.Server, net.Listener, i
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	name := hostname()
 	s := server.New(name, version)
 	s.Trust = store
 	s.Devices = network.New(network.Announcement{ID: store.ID, Name: name, Port: port})
@@ -264,7 +277,7 @@ func startDevice(ctx context.Context, port int) (*server.Server, net.Listener, i
 }
 
 func serve(ctx context.Context, o options, stdout io.Writer) error {
-	s, ln, port, err := startDevice(ctx, o.port)
+	s, ln, port, err := startDevice(ctx, hostname(), o.port)
 	if err != nil {
 		return err
 	}
@@ -417,13 +430,15 @@ func follow(ctx context.Context, t *transfer.Transfer, stdout io.Writer) transfe
 }
 
 func receiveCommand(ctx context.Context, o options, stdin io.Reader, stdout io.Writer) error {
-	s, ln, port, err := startDevice(ctx, o.port)
+	name := hostname()
+	s, ln, port, err := startDevice(ctx, name, o.port)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
 	served := make(chan error, 1)
 	go func() { served <- s.Serve(ctx, ln) }()
+	fmt.Fprintln(stdout, deviceLabel(name, s.Trust))
 	fmt.Fprintf(stdout, "Loka %s is waiting for transfers on port %d (Ctrl+C to stop)\n\n", version, port)
 	if addresses := network.LocalAddresses(); len(addresses) > 0 {
 		fmt.Fprintln(stdout, "To send from a phone, open this in its browser:")

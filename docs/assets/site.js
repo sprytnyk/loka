@@ -111,7 +111,7 @@
 ·········································`.replaceAll("·", " ");
   const SCRIPT = [
     { cmd: "loka me" },
-    { out: "Workstation" },
+    { out: "Workstation  ID: calm-owl" },
     { out: "192.0.2.20" },
     { cmd: "loka devices" },
     { out: "Living Room PC  192.0.2.22:45873" },

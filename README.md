@@ -36,6 +36,11 @@ If you have Go, you can install Loka with
 Run `loka -h` to list terminal commands. Add `-h` after a command to see its
 options, for example `loka send -h`.
 
+Run `loka me` to see this computer's name, two-word ID and local addresses.
+`loka receive` (or `loka r`) shows the same name and ID while it waits for
+transfers. Two devices can share an ID like `red-fox`, so check the pairing
+code the first time you send.
+
 ## Send and receive
 
 Run `loka` on both computers. It opens in your browser.

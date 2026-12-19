@@ -34,11 +34,11 @@ var commands = []command{
 	{
 		name:    "receive",
 		alias:   "r",
-		summary: "Accept or decline incoming transfers in the terminal.",
+		summary: "Show this device's name and two-word ID, then wait for transfers.",
 		flags:   []string{"port"},
 	},
 	{name: "devices", summary: "List devices running Loka on the same network."},
-	{name: "me", summary: "Show this device's name and local addresses."},
+	{name: "me", summary: "Show this device's name, two-word ID and local addresses."},
 	{
 		name:      "share",
 		summary:   "Print a download link for files or directories.",

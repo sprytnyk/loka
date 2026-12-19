@@ -294,7 +294,7 @@ func TestHelpGoesToStdout(t *testing.T) {
 	if code := run(context.Background(), []string{"--help"}, nil, &stdout, &stderr); code != 0 || !strings.HasPrefix(stdout.String(), "usage:") || stderr.Len() != 0 {
 		t.Fatalf("got %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "me") || !strings.Contains(stdout.String(), "Show this device's name and local addresses.") {
+	if !strings.Contains(stdout.String(), "me") || !strings.Contains(stdout.String(), "Show this device's name, two-word ID and local addresses.") {
 		t.Fatalf("help is missing me command: %q", stdout.String())
 	}
 	stdout.Reset()
@@ -360,17 +360,50 @@ func TestHelpUsageErrorNamesCommand(t *testing.T) {
 }
 
 func TestMe(t *testing.T) {
+	dir := t.TempDir()
+	old := configDir
+	configDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { configDir = old })
+	var out bytes.Buffer
+	if code := run(t.Context(), []string{"me"}, nil, &out, &out); code != 0 {
+		t.Fatal(out.String())
+	}
+	store, err := openTrust()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), displayPeerName(hostname())+"  ID: "+trust.Nickname(store.ID)+"\n") {
+		t.Error("me did not show the saved device ID")
+	}
+}
+
+func TestMeWithoutSettings(t *testing.T) {
+	old := configDir
+	configDir = func() (string, error) { return "", errors.New("settings unavailable") }
+	t.Cleanup(func() { configDir = old })
+	var stdout, stderr bytes.Buffer
+	code := run(t.Context(), []string{"me"}, nil, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "settings unavailable") {
+		t.Fatal("me did not report the settings error")
+	}
+	name, addresses, _ := strings.Cut(stdout.String(), "\n")
+	if name != displayPeerName(hostname()) || addresses == "" {
+		t.Error("me should still show the device name and address information")
+	}
+}
+
+func TestPrintAddresses(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		addresses []string
 		want      string
 	}{
-		{"two addresses", []string{"192.0.2.10", "192.0.2.11"}, "laptop\n192.0.2.10\n192.0.2.11\n"},
-		{"no addresses", nil, "laptop\nNo local addresses found.\n"},
+		{"two addresses", []string{"192.0.2.10", "192.0.2.11"}, "192.0.2.10\n192.0.2.11\n"},
+		{"no addresses", nil, "No local addresses found.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			printMe(&out, "laptop", tc.addresses)
+			printAddresses(&out, tc.addresses)
 			if out.String() != tc.want {
 				t.Fatalf("got %q, want %q", out.String(), tc.want)
 			}
@@ -443,8 +476,16 @@ func TestServeCommandServesThePage(t *testing.T) {
 func TestSendAndReceiveCommands(t *testing.T) {
 	stdin, answer := io.Pipe()
 	defer answer.Close()
-	received, stopReceiving, receiveCode := runLoka(t, stdin, "receive", "--port", "0")
+	received, stopReceiving, receiveCode := runLoka(t, stdin, "r", "--port", "0")
 	port := received.wait(t, `on port (\d+)`)[1]
+	var me bytes.Buffer
+	if code := run(t.Context(), []string{"me"}, nil, &me, &me); code != 0 {
+		t.Fatal(me.String())
+	}
+	label, _, _ := strings.Cut(me.String(), "\n")
+	if !strings.Contains(label, "  ID: ") || !strings.HasPrefix(received.String(), label+"\n") {
+		t.Error("r and me should show the same device name and two-word ID")
+	}
 
 	source, destination := t.TempDir(), t.TempDir()
 	treetest.Write(t, source, map[string]string{"dir/a.txt": "a", "dir/sub/b.txt": "b"})
