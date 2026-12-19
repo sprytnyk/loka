@@ -523,13 +523,17 @@ func receiveLoop(ctx context.Context, s *server.Server, stdin io.Reader, stdout 
 		running.line.end() // no live progress until the person answers
 		told[t.ID] = true  // answerOffer says how it ends
 		skipStaleAnswer(stdin, answers)
+		v := t.View()
 		var heading string
 		if t.Kind == transfer.Text {
 			heading = fmt.Sprintf("\n%s wants to send text.\n", escapeTerminalControls(sender(t)))
 		} else {
 			heading = fmt.Sprintf("\n%s wants to send: %s\n", sender(t), strings.Join(t.Items, ", "))
+			if v.AtItemLimit {
+				heading += fmt.Sprintf("Only the first %d names are shown. There may be more items.\n", len(t.Items))
+			}
 		}
-		if v := t.View(); v.Code != "" {
+		if v.Code != "" {
 			heading += fmt.Sprintf("Pairing code %s. Check that the sender shows the same.\n", p.paint("1", v.Code))
 		}
 		io.WriteString(stdout, heading)

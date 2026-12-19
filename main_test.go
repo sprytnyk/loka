@@ -529,6 +529,22 @@ func TestPipedAnswerIsKept(t *testing.T) {
 	}
 }
 
+func TestReceiveWarnsAtNameLimit(t *testing.T) {
+	s, _, out, quit := startReceiveLoop(t)
+	names := make([]string, transfer.MaxOfferItems)
+	for i := range names {
+		names[i] = strconv.Itoa(i) + ".jpg"
+	}
+	s.Transfers.Add(transfer.New(transfer.Incoming, "phone", names, 100, transfer.Waiting))
+	out.wait(t, "Destination directory")
+	if err := quit(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Only the first 100 names are shown. There may be more items.\nDestination directory") {
+		t.Error("missing warning before accepting an offer at the name limit")
+	}
+}
+
 func TestReceiveOffersLastDestination(t *testing.T) {
 	s := server.New("receiver", "test")
 	dir := t.TempDir()

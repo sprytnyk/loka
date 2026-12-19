@@ -311,6 +311,7 @@ type View struct {
 	Kind           Kind      `json:"kind,omitempty"`
 	Name           string    `json:"name"`
 	Items          []string  `json:"items"`
+	AtItemLimit    bool      `json:"at_item_limit,omitempty"`
 	Size           int64     `json:"size"`
 	Status         Status    `json:"status"`
 	Progress       int       `json:"progress"`
@@ -368,6 +369,7 @@ func (t *Transfer) View() View {
 		Kind:           t.Kind,
 		Name:           t.Peer,
 		Items:          items,
+		AtItemLimit:    t.Direction == Incoming && status == Waiting && len(items) >= MaxOfferItems,
 		Size:           t.Size,
 		Status:         status,
 		Progress:       progress(t.Done.Load(), t.Size, status),

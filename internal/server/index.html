@@ -238,6 +238,7 @@ const messages = {
     nothingSelected: 'Nothing selected',
     selected: {one: '{n} item selected', other: '{n} items selected'},
     skippedDuplicates: 'Skipped {names}. Send files with the same name separately.',
+    nameLimit: 'Only the first {n} names are shown. There may be more items.',
     addByPath: 'Add by path',
     pathPlaceholder: 'File or directory path',
     addPath: 'Add path',
@@ -378,6 +379,7 @@ const messages = {
     nothingSelected: 'Нічого не вибрано',
     selected: {one: 'Вибрано {n} елемент', few: 'Вибрано {n} елементи', many: 'Вибрано {n} елементів', other: 'Вибрано {n} елемента'},
     skippedDuplicates: 'Пропущено {names}, бо файли з такими назвами вже вибрано. Надішліть пропущені файли окремо.',
+    nameLimit: 'Показано лише перші {n} назв. Елементів може бути більше.',
     addByPath: 'Додати за шляхом',
     pathPlaceholder: 'Шлях до файлу або теки',
     addPath: 'Додати',
@@ -1196,13 +1198,15 @@ function peerName(transfer) {
   return t(transfer.browser ? 'fromBrowser' : 'from', {name: transfer.name});
 }
 function renderIncomingDetails() {
-  const warning = incoming.new_device ? t('newDevice') : '';
+  const warnings = [];
+  if (incoming.new_device) warnings.push(t('newDevice'));
+  if (incoming.at_item_limit) warnings.push(t('nameLimit', {n: incoming.items.length}));
   const text = incoming.kind === 'text';
   $('incoming-title').textContent = t(text ? 'incomingTextTitle' : 'incomingTitle');
   $('destination-row').hidden = text;
   $('incoming-details').textContent = peerName(incoming);
   $('incoming-code').textContent = incoming.code ? t('code', {code: incoming.code}) : '';
-  $('incoming-warning').textContent = warning;
+  $('incoming-warning').textContent = warnings.join(' ');
   $('incoming-files').innerHTML = contents(incoming);
 }
 // renderIncoming opens the dialog for the first waiting offer, and closes
