@@ -246,6 +246,20 @@ func TestDestinationKeepsSpaces(t *testing.T) {
 	}
 }
 
+func TestDestinationThroughSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need extra rights on Windows")
+	}
+	root := t.TempDir()
+	treetest.Write(t, root, map[string]string{"work/": "", "archive/photos/": ""})
+	if err := os.Symlink(root+"/archive/photos", root+"/work/link"); err != nil {
+		t.Fatal(err)
+	}
+	if dir, err := ExistingDir(root + "/work/link/.."); err == nil {
+		t.Errorf("accepted the wrong destination %s", dir)
+	}
+}
+
 func TestOffersMustNameItemsAndASize(t *testing.T) {
 	receiver, receiverURL := startServer(t)
 	for _, o := range []offer{{Name: "x", Size: 1, Token: receiver.ReceiveToken}, {Name: "x", Items: []string{"f"}, Size: -1, Token: receiver.ReceiveToken}} {

@@ -36,11 +36,17 @@ func Collect(paths []string) (entries []Entry, items []string, size int64, err e
 		taken[filepath.Base(filepath.Clean(p))] = true
 	}
 	used := map[string]bool{}
-	for _, p := range paths {
-		p = filepath.Clean(p)
-		info, err := os.Lstat(p)
+	for _, path := range paths {
+		info, err := os.Lstat(path)
 		if err != nil {
-			return nil, nil, 0, fmt.Errorf("Cannot send %s: %w", p, err)
+			return nil, nil, 0, fmt.Errorf("Cannot send %s: %w", path, err)
+		}
+		p := filepath.Clean(path)
+		if p != path {
+			cleaned, err := os.Lstat(p)
+			if err != nil || !sameFile(info, cleaned) {
+				return nil, nil, 0, fmt.Errorf("This path could open a different item. Choose %s directly", filepath.Base(p))
+			}
 		}
 		if !info.Mode().IsRegular() && !info.IsDir() {
 			return nil, nil, 0, fmt.Errorf("Cannot send %s: only files and directories can be sent", p)

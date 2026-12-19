@@ -230,6 +230,30 @@ func TestCollectLeavesOutLinksInsideDirectories(t *testing.T) {
 	}
 }
 
+func TestChosenPathThroughSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need extra rights on Windows")
+	}
+	root := t.TempDir()
+	treetest.Write(t, root, map[string]string{
+		"work/report": "private", "archive/photos/": "", "archive/report": "public",
+	})
+	if err := os.Symlink(root+"/archive/photos", root+"/work/link"); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{root + "/work/link/../report"}
+	if _, _, _, err := Collect(paths); err == nil {
+		t.Error("send accepted a path that resolves to a different file after cleaning")
+	}
+	if link, err := NewLink(paths); err == nil {
+		link.Stop()
+		t.Error("share accepted a path that resolves to a different file after cleaning")
+	}
+	if _, _, size, err := Collect([]string{root + "/archive/photos/../report"}); err != nil || size != 6 {
+		t.Errorf("ordinary parent directory: size %d, error %v", size, err)
+	}
+}
+
 func TestSendingFailsWhenAFileChanges(t *testing.T) {
 	root := t.TempDir()
 	treetest.Write(t, root, map[string]string{"grows": "abc", "shrinks": "abcdef"})
