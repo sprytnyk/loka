@@ -237,6 +237,7 @@ const messages = {
     chooseDirectory: 'Choose directory',
     nothingSelected: 'Nothing selected',
     selected: {one: '{n} item selected', other: '{n} items selected'},
+    skippedDuplicates: 'Skipped {names}. Send files with the same name separately.',
     addByPath: 'Add by path',
     pathPlaceholder: 'File or directory path',
     addPath: 'Add path',
@@ -376,6 +377,7 @@ const messages = {
     chooseDirectory: 'Вибрати теку',
     nothingSelected: 'Нічого не вибрано',
     selected: {one: 'Вибрано {n} елемент', few: 'Вибрано {n} елементи', many: 'Вибрано {n} елементів', other: 'Вибрано {n} елемента'},
+    skippedDuplicates: 'Пропущено {names}, бо файли з такими назвами вже вибрано. Надішліть пропущені файли окремо.',
     addByPath: 'Додати за шляхом',
     pathPlaceholder: 'Шлях до файлу або теки',
     addPath: 'Додати',
@@ -1418,11 +1420,17 @@ function renderPhoneSelection() {
 // the computer can't save two files under one name in one transfer.
 function addPhoneFiles(files) {
   const chosen = new Set(phoneFiles.map(phonePath));
+  const skipped = new Set();
   for (const file of files) {
-    if (chosen.has(phonePath(file))) continue;
-    chosen.add(phonePath(file));
+    const path = phonePath(file);
+    if (chosen.has(path)) {
+      skipped.add(path);
+      continue;
+    }
+    chosen.add(path);
     phoneFiles.push(file);
   }
+  message(skipped.size ? t('skippedDuplicates', {names: [...skipped].join(', ')}) : '');
   renderPhoneSelection();
 }
 for (const id of ['phone-files', 'phone-directory']) {
@@ -1434,6 +1442,7 @@ for (const id of ['phone-files', 'phone-directory']) {
 $('phone-selected').onclick = e => {
   if (e.target.dataset.phoneRemove === undefined || phoneTransfer) return;
   phoneFiles.splice(Number(e.target.dataset.phoneRemove), 1);
+  message('');
   renderPhoneSelection();
 };
 
