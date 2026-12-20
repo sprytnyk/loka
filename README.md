@@ -6,8 +6,9 @@
 [![Linux test coverage](https://codecov.io/gh/sprytnyk/loka/branch/main/graph/badge.svg)](https://codecov.io/gh/sprytnyk/loka)
 ![AI-assisted](https://img.shields.io/badge/AI-assisted-orange)
 
-Share files, directories and text on your local network. Loka works offline
-on Linux, Windows and macOS. On a phone, all you need is a browser.
+Share files, directories and text on your local network. Transfers between
+computers are encrypted. Loka works offline on Linux, Windows and macOS.
+On a phone, all you need is a browser.
 
 [Install](#install) · [Terminal](#terminal) ·
 [FAQ](https://sprytnyk.github.io/loka/#faq) ·
