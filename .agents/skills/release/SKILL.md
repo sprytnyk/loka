@@ -1,6 +1,6 @@
 ---
 name: release
-description: Ship a Loka version with a signed empty commit and tag, GitHub Actions builds, locally signed checksums and a GitHub release.
+description: Ship a Loka version with a signed tag, GitHub Actions builds, locally signed checksums and a GitHub release.
 ---
 
 # Release Loka
@@ -26,23 +26,27 @@ rejected push. Never move a published tag.
   `git log --format='%h %G? %s' PREVIOUS_TAG..HEAD`. For the first release,
   check `origin/main..HEAD`. Ask before rewriting any commit.
 
-## Sign the release commit and tag
+## Verify main and sign the tag
 
-Loka gets its version from the tag. Keep the release commit empty. Replace
-`SUMMARY` with a short description of the release, wrapped at 72 columns.
-Verify both signatures against primary key `0xC00C0F0D647BD3C6`.
+Loka gets its version from the tag. Verify the tip of `main` against primary
+key `0xC00C0F0D647BD3C6` and push any unpublished commits.
 
 ```sh
-git commit --allow-empty -S0x5CAFBA6459067347 \
-  -m 'chore(release): X.Y.Z' -m 'SUMMARY'
 git verify-commit HEAD
-git tag -s -u 0x5CAFBA6459067347 -m 'X.Y.Z' -m 'SUMMARY' vX.Y.Z
-git tag -v vX.Y.Z
 git push origin main
 ```
 
-Wait for the **Go** workflow on this exact commit to pass lint, race tests,
-cross-builds and vulnerability checks. Then push the tag.
+Check the **Go** run for this exact commit on `main`. Wait for lint, race
+tests, cross-builds and vulnerability checks to pass. Confirm that `HEAD`
+still matches the checked commit and tag it directly. Replace `SUMMARY`
+with a short description of the release.
+
+```sh
+git tag -s -u '0x5CAFBA6459067347!' -m 'vX.Y.Z' -m 'SUMMARY' vX.Y.Z HEAD
+git verify-tag vX.Y.Z
+```
+
+Confirm the tag signature belongs to the same primary key before pushing.
 
 ```sh
 git push origin refs/tags/vX.Y.Z
