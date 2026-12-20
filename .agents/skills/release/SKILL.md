@@ -19,7 +19,9 @@ rejected push. Never move a published tag.
   to commands, flags and behaviour. Run `shellcheck scripts/build-release.sh`
   if the build script changed.
 - Use the requested version or explain the next semantic version. Before 1.0,
-  bump the minor version for `!` or `BREAKING CHANGE` and the patch otherwise.
+  bump the minor version for new features, major UI redesigns or breaking
+  changes (`!` or `BREAKING CHANGE`). Review the changes themselves even when
+  the commit type is `style`. Bump the patch version for all other changes.
   Use `0.2.0` for the first release. Replace `X.Y.Z` throughout and confirm
   that `vX.Y.Z` is unused.
 - Require a clean tracked tree and good signatures (`G`) in
