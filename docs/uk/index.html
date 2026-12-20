@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Loka: обмін файлами й текстом у локальній мережі</title>
-    <meta name="description" content="Зашифрований обмін файлами, теками й текстом у локальній мережі через браузер або термінал. Один файл для Linux, Windows або macOS. На телефоні достатньо браузера." />
+    <meta name="description" content="Діліться файлами, теками й текстом у локальній мережі. Loka працює без інтернету в Linux, Windows і macOS. На телефоні достатньо браузера." />
     <link rel="icon" href="../assets/icon.svg" type="image/svg+xml" />
     <link rel="canonical" href="https://sprytnyk.github.io/loka/uk/" />
     <link rel="alternate" hreflang="en" href="https://sprytnyk.github.io/loka/" />
@@ -13,7 +13,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Loka" />
     <meta property="og:title" content="Loka: обмін файлами й текстом у локальній мережі" />
-    <meta property="og:description" content="Зашифрований обмін файлами, теками й текстом у локальній мережі через браузер або термінал. Один файл для Linux, Windows або macOS. На телефоні достатньо браузера." />
+    <meta property="og:description" content="Діліться файлами, теками й текстом у локальній мережі. Loka працює без інтернету в Linux, Windows і macOS. На телефоні достатньо браузера." />
     <meta property="og:url" content="https://sprytnyk.github.io/loka/uk/" />
     <meta property="og:image" content="https://sprytnyk.github.io/loka/loka-uk.png" />
     <meta property="og:image:width" content="1200" />
@@ -26,7 +26,7 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Loka",
-        "description": "Зашифрований обмін файлами, теками й текстом у локальній мережі через браузер або термінал. Один файл для Linux, Windows або macOS. На телефоні достатньо браузера.",
+        "description": "Діліться файлами, теками й текстом у локальній мережі. Loka працює без інтернету в Linux, Windows і macOS. На телефоні достатньо браузера.",
         "applicationCategory": "UtilitiesApplication",
         "operatingSystem": "Linux, Windows, macOS",
         "url": "https://sprytnyk.github.io/loka/uk/",
@@ -46,25 +46,21 @@
         // Use the system theme when storage is unavailable.
       }
     </script>
-    <link rel="stylesheet" href="../assets/site.css?v=terminal-progress-1" />
+    <link rel="stylesheet" href="../assets/site.css?v=7" />
   </head>
   <body>
     <header class="top">
       <div class="wrap">
-        <a class="brand" href="./"
-          ><span class="logo" aria-hidden="true"
-            ><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6M4 7h5M4 17h5" /></svg></span
-          >Loka</a
-        >
+        <a class="brand" href="./"><img src="../assets/icon.svg" width="40" height="40" alt="" />Loka</a>
         <nav>
           <a class="optional" href="#how">Як це працює</a>
-          <a class="optional" href="#features">Можливості</a>
+          <a class="optional" href="#terminal">Термінал</a>
           <a class="optional" href="#faq">Питання</a>
           <a href="https://github.com/sprytnyk/loka">GitHub</a>
         </nav>
         <div class="langs" aria-label="Мова">
-          <a href="../" data-lang="en" hreflang="en" lang="en" title="In English">ENG</a>
-          <span aria-current="page">UKR</span>
+          <a href="../" data-lang="en" hreflang="en" lang="en" title="In English">EN</a>
+          <span aria-current="page">УКР</span>
         </div>
         <button type="button" class="theme-toggle" data-theme-toggle="site" hidden>
           <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg><svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
@@ -73,569 +69,313 @@
     </header>
 
     <main>
-      <div class="hero wrap">
-        <h1>Діліться файлами, теками й текстом у локальній мережі</h1>
-        <p class="lead">
-          Користуйтеся браузером або терміналом для зашифрованого передавання. Loka запускається
-          одним файлом у Linux, Windows і macOS. На телефоні просто відкрийте посилання від
-          Loka в браузері.
-        </p>
-        <div data-downloads>
-          <div class="downloads">
-            <a class="button primary" href="https://github.com/sprytnyk/loka/releases/latest"
-              >Завантажити</a
-            >
-          </div>
-          <p class="download-note">Loka безкоштовна й має відкритий код за ліцензією MIT.</p>
-        </div>
-
-        <div class="browser" id="demo">
-          <div class="chrome">
-            <span class="address">127.0.0.1:45873</span>
-            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          </div>
-          <div class="app" data-app role="region" aria-label="Інтерактивний приклад роботи Loka">
-            <div class="m-header">
-              <div class="m-brand">
-                <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6M4 7h5M4 17h5" /></svg></span><span class="m-name">loka</span
-                ><span class="m-version" data-version hidden></span>
-              </div>
-              <div class="m-controls">
-                <span class="m-badge">Цей пристрій: Studio Desktop</span>
-                <div class="m-segment m-langs" role="group" aria-label="Мова">
-                  <a href="../#demo" data-lang="en" hreflang="en" lang="en">ENG</a><span aria-current="page">UKR</span>
-                </div>
-                <span class="m-theme-icon" aria-hidden="true">
-                  <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg><svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
-                </span>
-                <button type="button" class="m-round" data-demo-help aria-label="Як Loka захищає передавання" aria-haspopup="dialog">?</button>
-              </div>
+      <div class="hero">
+        <div class="wrap">
+          <div class="intro">
+            <h1>Діліться файлами у своїй мережі</h1>
+            <p class="lead">Надішліть теку на ноутбук або текст із телефона. На телефоні достатньо браузера. Інтернет не потрібен.</p>
+            <div class="downloads">
+              <a class="button" href="https://github.com/sprytnyk/loka/releases/latest">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>
+                <span>Завантажити Loka</span>
+              </a>
             </div>
-            <div class="m-intro">
-              <div class="m-title">Діліться файлами у своїй мережі</div>
-              <p class="m-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg><span>Передавання між пристроями з Loka шифруються. Телефонам і посиланням потрібен сертифікат Loka.</span></p>
-            </div>
-            <div class="m-layout">
-              <div class="m-card m-choose">
-                <div class="m-head">
-                  <span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></span>
-                  <div class="m-h">Що надіслати</div>
-                  <div class="m-segment m-kind" role="group" aria-label="Що надіслати">
-                    <button type="button" data-kind="files" aria-pressed="true" aria-controls="m-files-uk">Файли</button>
-                    <button type="button" data-kind="text" aria-pressed="false" aria-controls="m-text-uk">Текст</button>
-                  </div>
-                </div>
-                <div id="m-files-uk" data-files-panel>
-                  <div class="m-drop" data-drop>
-                    <span class="m-drop-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg></span>
-                    <p class="m-drop-title">Перетягніть сюди файли або теку</p>
-                    <div class="m-row">
-                      <button type="button" class="m-btn sec" data-choose="files">Вибрати файли</button>
-                      <button type="button" class="m-btn sec" data-choose="directory">Вибрати теку</button>
-                    </div>
-                    <p class="m-count" data-count role="status">Вибрано 2 елементи</p>
-                  </div>
-                  <label class="m-label" for="m-path-uk">Додати за шляхом</label>
-                  <form class="m-row m-pad" data-add>
-                    <input class="m-input" id="m-path-uk" placeholder="Шлях до файлу або теки" autocomplete="off" required />
-                    <button type="submit" class="m-btn sec">Додати</button>
-                  </form>
-                  <ul class="m-list" data-selected>
-                    <li><span>/home/alex/Pictures/weekend-photos</span><button type="button" class="m-btn sec small">Прибрати</button></li>
-                    <li><span>/home/alex/Documents/itinerary.pdf</span><button type="button" class="m-btn sec small">Прибрати</button></li>
-                  </ul>
-                </div>
-                <div id="m-text-uk" data-text-panel hidden>
-                  <textarea class="m-text" data-text placeholder="Введіть або вставте текст" aria-label="Текст для надсилання"></textarea>
-                  <div class="m-row m-text-actions">
-                    <button type="button" class="m-btn sec" data-paste hidden>Вставити</button>
-                    <span class="m-count" data-text-count role="status"></span>
-                  </div>
-                </div>
+            <p class="download-note">Безкоштовно для Linux, Windows і macOS</p>
+          </div>
+          <figure id="demo">
+            <figcaption>Натисніть <strong>Надіслати</strong> біля Studio Laptop. Усе залишиться на цій сторінці.</figcaption>
+            <div class="browser">
+              <div class="chrome">
+                <span class="address">127.0.0.1:45873</span>
+                <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
               </div>
-              <div class="m-card m-device">
-                <div class="m-head"><span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg></span><div class="m-h">Надіслати на пристрій</div></div>
-                <div class="m-item m-peer">
-                  <div><strong>Studio Laptop</strong><br /><small>192.0.2.21</small></div>
-                  <button type="button" class="m-btn" data-send="Studio Laptop" data-speed="312">Надіслати</button>
-                </div>
-                <div class="m-item m-peer">
-                  <div><strong>Living Room PC</strong><br /><small>192.0.2.22</small></div>
-                  <button type="button" class="m-btn" data-send="Living Room PC" data-speed="87">Надіслати</button>
-                </div>
-                <form class="m-manual" data-manual>
-                  <label class="m-label" for="m-address-uk">Або введіть адресу пристрою</label>
-                  <div class="m-row m-pad">
-                    <input class="m-input" id="m-address-uk" name="address" placeholder="Адреса пристрою" autocomplete="off" required />
-                    <input class="m-input m-port" name="port" type="number" inputmode="numeric" min="1" max="65535" value="45873" aria-label="Порт пристрою" required />
-                    <button type="submit" class="m-btn">Надіслати</button>
+              <div class="app" data-app role="region" aria-label="Інтерактивний приклад роботи Loka">
+                <div class="m-header">
+                  <div class="m-brand">
+                    <span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6M4 7h5M4 17h5" /></svg></span><span class="m-name">loka</span
+                    ><span class="m-version" data-version hidden></span>
                   </div>
-                </form>
-              </div>
-              <div class="m-card m-link">
-                <div class="m-head start">
-                  <span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7M14 11a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7" /></svg></span>
-                  <div><div class="m-h">Посилання для завантаження</div><p class="m-sub">Отримувач відкриє його в браузері.</p></div>
-                </div>
-                <div class="m-action"><button type="button" class="m-btn" data-create>Створити посилання</button></div>
-                <div data-links>
-                  <div class="m-item">
-                    <small>itinerary.pdf</small>
-                    <div class="m-urls">
-                      <span class="url">http://192.0.2.20:45873/#d=Xq7mR2vLpT9cWb4nHs6kJd1fGz8yAe3u</span>
-                      <span class="hint">Безпечніше, коли на телефоні вже є сертифікат Loka:</span>
-                      <span class="url">https://192.0.2.20:45873/#d=Xq7mR2vLpT9cWb4nHs6kJd1fGz8yAe3u</span>
+                  <div class="m-controls">
+                    <span class="m-badge">Цей пристрій: Studio Desktop</span>
+                    <div class="m-segment m-langs" role="group" aria-label="Мова">
+                      <a href="../#demo" data-lang="en" hreflang="en" lang="en">ENG</a><span aria-current="page">UKR</span>
                     </div>
-                    <div class="m-link-buttons">
-                      <button type="button" class="m-btn sec" data-qr>QR-код</button>
-                      <button type="button" class="m-btn sec" data-stop>Закрити доступ</button>
+                    <button type="button" class="m-theme-icon" data-theme-toggle="demo" hidden>
+                      <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg><svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+                    </button>
+                    <button type="button" class="m-round" data-demo-help aria-label="Як Loka захищає передавання" aria-haspopup="dialog">?</button>
+                  </div>
+                </div>
+                <div class="m-layout">
+                  <div class="m-card m-choose">
+                    <div class="m-head">
+                      <span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></span>
+                      <div class="m-h">Що надіслати</div>
+                      <div class="m-segment m-kind" role="group" aria-label="Що надіслати">
+                        <button type="button" data-kind="files" aria-pressed="true" aria-controls="m-files-uk">Файли</button>
+                        <button type="button" data-kind="text" aria-pressed="false" aria-controls="m-text-uk">Текст</button>
+                      </div>
+                    </div>
+                    <div id="m-files-uk" data-files-panel>
+                      <div class="m-drop" data-drop>
+                        <span class="m-drop-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg></span>
+                        <p class="m-drop-title">Перетягніть сюди файли або теку</p>
+                        <div class="m-row">
+                          <button type="button" class="m-btn sec" data-choose="files">Вибрати файли</button>
+                          <button type="button" class="m-btn sec" data-choose="directory">Вибрати теку</button>
+                        </div>
+                        <p class="m-count" data-count role="status">Вибрано 1 елемент</p>
+                      </div>
+                      <label class="m-label" for="m-path-uk">Додати за шляхом</label>
+                      <form class="m-row" data-add>
+                        <input class="m-input" id="m-path-uk" placeholder="Шлях до файлу або теки" autocomplete="off" required />
+                        <button type="submit" class="m-btn sec">Додати</button>
+                      </form>
+                      <ul class="m-list" data-selected>
+                        <li><span>/home/alex/itinerary.pdf</span><button type="button" class="m-btn sec small">Прибрати</button></li>
+                      </ul>
+                    </div>
+                    <div id="m-text-uk" data-text-panel hidden>
+                      <textarea class="m-text" data-text placeholder="Введіть або вставте текст" aria-label="Текст для надсилання"></textarea>
+                      <div class="m-row m-text-actions">
+                        <button type="button" class="m-btn sec" data-paste hidden>Вставити</button>
+                        <span class="m-count" data-text-count role="status"></span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </div>
-              <div class="m-card m-transfers">
-                <div class="m-head">
-                  <span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13m-3-3 3 3-3 3M20 17H7m3-3-3 3 3 3" /></svg></span><div class="m-h">Передавання</div>
-                  <button type="button" class="m-btn sec m-phone" data-phone aria-haspopup="dialog">Отримати з телефона</button>
-                </div>
-                <div data-transfers>
-                  <div class="m-item" data-transfer-finished="true">
-                    <div class="m-row"><strong>До Studio Laptop</strong><span class="m-status">завершено · 100% · 312,4 Мбіт/с</span></div>
-                    <p><small>meeting-notes.pdf</small></p>
+                  <div class="m-card m-device">
+                    <div class="m-head"><span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></svg></span><div class="m-h">Надіслати на пристрій</div></div>
+                    <div class="m-item m-peer">
+                      <div><strong>Studio Laptop</strong><br /><small>192.0.2.21</small></div>
+                      <button type="button" class="m-btn" data-send="Studio Laptop" data-speed="312">Надіслати</button>
+                    </div>
+                    <div class="m-item m-peer">
+                      <div><strong>Living Room PC</strong><br /><small>192.0.2.22</small></div>
+                      <button type="button" class="m-btn" data-send="Living Room PC" data-speed="87">Надіслати</button>
+                    </div>
+                    <form class="m-manual" data-manual>
+                      <label class="m-label" for="m-address-uk">Або введіть адресу пристрою</label>
+                      <div class="m-row">
+                        <input class="m-input" id="m-address-uk" name="address" placeholder="Адреса пристрою" autocomplete="off" required />
+                        <input class="m-input m-port" name="port" type="number" inputmode="numeric" min="1" max="65535" value="45873" aria-label="Порт пристрою" required />
+                        <button type="submit" class="m-btn">Надіслати</button>
+                      </div>
+                    </form>
                   </div>
-                  <div class="m-item">
-                    <div class="m-row"><strong>Від Living Room PC</strong><span class="m-status">отримання · 62% · 87,4 Мбіт/с</span></div>
-                    <p><small>holiday-video.mp4</small></p>
-                    <div class="m-bar"><i style="width: 62%"></i></div>
-                    <button type="button" class="m-btn sec">Скасувати</button>
+                  <div class="m-card m-link">
+                    <div class="m-head start">
+                      <span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7M14 11a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7" /></svg></span>
+                      <div><div class="m-h">Посилання для завантаження</div><p class="m-sub">Отримувач відкриє його в браузері.</p></div>
+                    </div>
+                    <div class="m-action"><button type="button" class="m-btn" data-create>Створити посилання</button></div>
+                    <div data-links></div>
+                  </div>
+                  <div class="m-card m-transfers">
+                    <div class="m-head">
+                      <span class="m-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13m-3-3 3 3-3 3M20 17H7m3-3-3 3 3 3" /></svg></span><div class="m-h">Передавання</div>
+                      <button type="button" class="m-btn sec m-phone" data-phone aria-haspopup="dialog">Отримати з телефона</button>
+                    </div>
+                    <div data-transfers aria-live="polite" aria-relevant="additions">
+                      <div class="m-item" data-incoming>
+                        <div class="m-row"><strong>Від Living Room PC</strong><span class="m-status">отримання · 62% · 87,4 Мбіт/с</span></div>
+                        <p><small>holiday-video.mp4</small></p>
+                        <div class="m-bar"><i style="width: 62%"></i></div>
+                        <button type="button" class="m-btn sec">Скасувати</button>
+                      </div>
+                    </div>
+                    <button type="button" class="m-btn sec m-clear" data-clear-transfers hidden>Очистити завершені</button>
                   </div>
                 </div>
-                <button type="button" class="m-btn sec m-clear" data-clear-transfers>Очистити завершені</button>
+                <p class="m-foot"><a href="https://github.com/sprytnyk/loka">Код на GitHub</a></p>
+                <dialog class="m-dialog" data-demo-dialog aria-labelledby="m-dialog-title-uk">
+                  <h2 id="m-dialog-title-uk" data-dialog-title></h2>
+                  <div data-dialog-body></div>
+                  <form method="dialog" class="m-row"><button type="submit" class="m-btn sec" autofocus>Закрити</button></form>
+                </dialog>
               </div>
             </div>
-            <p class="m-foot"><a href="https://github.com/sprytnyk/loka">Код на GitHub</a></p>
-            <dialog class="m-dialog" data-demo-dialog aria-labelledby="m-dialog-title-uk">
-              <h2 id="m-dialog-title-uk" data-dialog-title></h2>
-              <div data-dialog-body></div>
-              <form method="dialog" class="m-row"><button type="submit" class="m-btn sec" autofocus>Закрити</button></form>
-            </dialog>
-          </div>
+          </figure>
         </div>
       </div>
 
-      <section id="how">
-        <div class="wrap">
-          <div class="section-head">
-            <h2>Як це працює</h2>
-          </div>
-          <div class="steps">
-            <div class="card step">
-              <h3>Запустіть Loka на обох пристроях</h3>
-              <p>Loka знайде інший пристрій у вашій мережі.</p>
-            </div>
-            <div class="card step">
-              <h3>Виберіть файли й пристрій</h3>
-              <p>
-                Виберіть файли чи теку або перетягніть їх на сторінку. Потім виберіть пристрій,
-                якому надіслати.
-              </p>
-            </div>
-            <div class="card step">
-              <h3>Прийміть файли</h3>
-              <p>
-                На пристрої, що отримує файли, виберіть теку для збереження.
-                Перший раз звірте код з’єднання на обох пристроях, перш ніж отримати файли.
-              </p>
-            </div>
-          </div>
-          <p class="muted steps-note">На телефоні відкрийте посилання від Loka або відскануйте QR-код.</p>
+      <section class="wrap split" id="how">
+        <div id="features">
+          <h2>Як передати файли</h2>
+          <p>Відкрийте Loka на обох комп’ютерах. Перетягніть файли чи теку на сторінку
+            або виберіть <strong>Текст</strong> і вставте повідомлення.
+            Натисніть <strong>Надіслати</strong> біля назви іншого комп’ютера.</p>
+          <h3>Як прийняти файли</h3>
+          <p>Першого разу звірте коди з’єднання на обох комп’ютерах.
+            Виберіть теку для збереження й прийміть файли протягом хвилини.</p>
+          <h3>Як надіслати з телефона</h3>
+          <p>На комп’ютері натисніть <strong>Отримати з телефона</strong>.
+            Відскануйте QR-код і виберіть файли або вставте текст.
+            Прийміть файли на комп’ютері. Текст надійде автоматично.</p>
+          <h3>Як поділитися посиланням</h3>
+          <p>Виберіть, чим поділитися, і натисніть <strong>Створити посилання</strong>.
+            Кожен, хто має посилання, може відкрити його в браузері, доки ви не натиснете
+            <strong>Закрити доступ</strong> або не вийдете з Loka.</p>
         </div>
+        <a class="screenshot" href="../loka-uk.png">
+          <picture>
+            <source media="(prefers-color-scheme: light)" srcset="../loka-uk-light.png" />
+            <img src="../loka-uk.png" width="1200" height="630" loading="lazy"
+              alt="Відкрити знімок екрана Loka з надсиланням файлів і отриманням відео" />
+          </picture>
+        </a>
       </section>
 
-      <section id="terminal">
-        <div class="wrap cli">
-          <div>
-            <div class="section-head">
-              <h2>Команди термінала</h2>
-            </div>
-            <ul>
-              <li>
-                Запустіть <code>loka s holiday.mp4</code> і виберіть пристрій за номером.
-                Щоб надіслати файл ще раз, додайте ID отримувача, наприклад <code>--id red-fox</code>.
-              </li>
-              <li>
-                <code>loka r</code> приймає файли й текст. Можна приймати нові запити, поки надходять файли.
-              </li>
-              <li>
-                <code>loka share holiday.mp4</code> виводить посилання для завантаження та QR-код.
-              </li>
-              <li>
-                <code>loka -h</code> показує всі команди, а <code>loka s -h</code> — параметри надсилання.
-              </li>
-            </ul>
-          </div>
-          <div class="terminal">
-            <div class="chrome">
-              <span>Термінал</span>
-              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            </div>
-            <div class="screen" data-terminal aria-label="У терміналі Loka дає вибрати пристрій за номером, надіслати файл і поділитися посиланням"></div>
-          </div>
-        </div>
-      </section>
-
-      <section id="features">
-        <div class="wrap">
-          <div class="section-head">
-            <h2>Можливості</h2>
-          </div>
-          <div class="features">
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-blue)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="5" y="11" width="14" height="10" rx="2" />
-                  <path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg
-              ></span>
-              <h3>Шифрування передавання</h3>
-              <p>
-                Якщо Loka запущена на обох пристроях, кожен запам’ятовує сертифікат іншого
-                після першого передавання. Якщо сертифікат зміниться, Loka відхилить
-                передавання. На телефоні встановіть сертифікат Loka, щоб браузер міг
-                перевірити пристрій, на якому працює Loka.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-violet)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="7" y="2" width="10" height="20" rx="2" />
-                  <path d="M11 18h2" /></svg
-              ></span>
-              <h3>Надсилайте з телефона</h3>
-              <p>
-                Виберіть <strong>Отримати з телефона</strong> та відскануйте QR-код, щоб
-                надіслати файли або текст із браузера телефона. Прийміть файли на іншому пристрої.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-green)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M10 13a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7M14 11a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.7-1.7"
-                  /></svg
-              ></span>
-              <h3>Посилання для завантаження</h3>
-              <p>
-                Створіть посилання або поділіться його QR-кодом. Отримувач може завантажити
-                файли через браузер, поки посилання діє. Теки завантажуються як ZIP.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-teal)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0" />
-                  <path d="M12 19.5h.01" /></svg
-              ></span>
-              <h3>Пошук пристроїв у тій самій мережі</h3>
-              <p>
-                Одразу після запуску Loka шукає у вашій мережі інші пристрої з Loka.
-                Якщо в списку немає потрібного пристрою, введіть його адресу.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-amber)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
-                  /></svg
-              ></span>
-              <h3>Файли й теки</h3>
-              <p>
-                Можна надсилати файли будь-якого розміру й цілі теки. Loka підтримує кілька
-                передавань водночас і показує швидкість кожного.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-rose)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />
-                  <path d="M9 12l2 2 4-4" /></svg
-              ></span>
-              <h3>Зберігає наявні файли</h3>
-              <p>
-                Якщо <code>report.pdf</code> уже є в теці, Loka збереже новий файл під
-                назвою на зразок <code>report (1).pdf</code>.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-blue)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="16" rx="2" />
-                  <path d="M7 9l3 3-3 3M13 15h4" /></svg
-              ></span>
-              <h3>Браузер або термінал</h3>
-              <p>
-                Та сама програма відкриває сторінку в браузері або працює в терміналі.
-                Надсилайте, отримуйте й поширюйте файли або надсилайте й отримуйте текст.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-violet)"
-                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg
-              ></span>
-              <h3>Тема й мова</h3>
-              <p>
-                Loka використовує тему системи й мову браузера. Кнопками вгорі можна
-                перемикати світлу й темну теми та українську й англійську мови.
-              </p>
-            </div>
-            <div class="card">
-              <span class="tile" style="--tint: var(--icon-green)"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13m-3-3 3 3-3 3M20 17H7m3-3-3 3 3 3" /></svg></span>
-              <h3>Працює без інтернету</h3>
-              <p>Пристрої передають файли напряму через вашу локальну мережу. Loka працює, навіть коли зникає інтернет.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="compare">
-        <div class="wrap">
-          <div class="section-head">
-            <h2 id="compare-heading">Порівняння Loka з іншими програмами</h2>
-          </div>
-          <div class="compare" role="region" aria-labelledby="compare-heading" tabindex="0">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Програма</th>
-                  <th scope="col">Що запустити на пристрої</th>
-                  <th scope="col">Браузер на іншому пристрої</th>
-                  <th scope="col">Де працює</th>
-                  <th scope="col">Шифрування файлів</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row"><a href="https://github.com/sprytnyk/loka/releases/latest">Loka</a></th>
-                  <td>Один файл із вбудованою сторінкою та командами для термінала</td>
-                  <td>Передавання файлів в обидва боки через браузер у тій самій мережі. Вхідні передавання підтверджуйте в Loka.</td>
-                  <td>Знаходить інші пристрої з Loka в тій самій мережі. Працює без інтернету.</td>
-                  <td>Наскрізне шифрування</td>
-                </tr>
-                <tr>
-                  <th scope="row"><a href="https://github.com/schollz/croc">croc</a></th>
-                  <td>Одна програма для термінала</td>
-                  <td>Надсилайте й отримуйте файли за кодом на <a href="https://getcroc.com/">сайті croc</a>.</td>
-                  <td>Передавання в локальній мережі через термінал працює без інтернету. Сайт і частина передавань через інтернет використовують віддалений сервер для пересилання файлів.</td>
-                  <td>Наскрізне шифрування</td>
-                </tr>
-                <tr>
-                  <th scope="row"><a href="https://github.com/chyok/st">st</a></th>
-                  <td>Одна програма для термінала</td>
-                  <td>Передавання файлів в обидва боки через браузер у тій самій мережі. st автоматично зберігає отримані файли.</td>
-                  <td>Знаходить інші пристрої зі st у тій самій мережі. Працює без інтернету.</td>
-                  <td>Звичайний HTTP</td>
-                </tr>
-                <tr>
-                  <th scope="row"><a href="https://localsend.org/">LocalSend</a></th>
-                  <td>Застосунок або окрема програма для термінала</td>
-                  <td>Передавання файлів в обидва боки через браузер у тій самій мережі. Є окремий <a href="https://github.com/localsend/web">вебзастосунок</a>.</td>
-                  <td>Настільні та мобільні застосунки працюють у тій самій мережі без інтернету. Вебзастосунок за замовчуванням використовує віддалений сервер для з’єднання пристроїв.</td>
-                  <td>Шифрує передавання між застосунками за замовчуванням</td>
-                </tr>
-                <tr>
-                  <th scope="row"><a href="https://github.com/iamsami101/Flashbyte">Flashbyte</a></th>
-                  <td>Настільний застосунок</td>
-                  <td>Застосунок Flashbyte на обох пристроях</td>
-                  <td>Локальна мережа. Працює без інтернету.</td>
-                  <td>Підтримує TLS</td>
-                </tr>
-                <tr>
-                  <th scope="row"><a href="https://wanetty.github.io/upgopher/">Upgopher</a></th>
-                  <td>Один файл із вбудованою сторінкою</td>
-                  <td>Надсилайте й завантажуйте файли зі сторінки спільної теки.</td>
-                  <td>Під’єднуйтеся до пристрою з Upgopher у своїй мережі. Можна також налаштувати доступ через інтернет.</td>
-                  <td>Можна ввімкнути HTTPS і шифрування файлів у браузері</td>
-                </tr>
-                <tr>
-                  <th scope="row"><a href="https://muhamadjawdatsalemalakoum.github.io/dropwire/">Dropwire</a></th>
-                  <td>Настільний застосунок</td>
-                  <td>Застосунок Dropwire на обох пристроях</td>
-                  <td>Знаходить пристрої в тій самій мережі й може надсилати файли через інтернет. Якщо пряме з’єднання не вдається, файли пересилає публічний сервер.</td>
-                  <td>Наскрізне шифрування</td>
-                </tr>
-                <tr>
-                  <th scope="row"><a href="https://github.com/Aditya-Karn234/PeerPayload">PeerPayload Connect</a></th>
-                  <td>Застосунок для Windows або Linux</td>
-                  <td>Застосунок Connect на обох пристроях. Є версія для Android.</td>
-                  <td>Працює в тій самій мережі й через інтернет. Сервер допомагає з’єднати пристрої. Якщо пряме з’єднання не вдається, файли пересилає сервер.</td>
-                  <td>Наскрізне шифрування</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section id="faq">
-        <div class="wrap faq">
-          <h2>Питання</h2>
+      <section class="wrap faq" id="faq">
+        <h2>Питання</h2>
+        <div>
           <details>
-            <summary>Це безкоштовно?</summary>
-            <div>
-              <p>
-                Loka безкоштовна. Код і ліцензію MIT можна знайти
-                <a href="https://github.com/sprytnyk/loka">на GitHub</a>.
-              </p>
+            <summary>Який архів завантажити?</summary>
+            <p>Завантажте й розпакуйте архів для свого комп’ютера з
+              <a href="https://github.com/sprytnyk/loka/releases/latest">останнього релізу</a>.
+              Loka відкриється в браузері.</p>
+            <p>Для <strong>Windows</strong> виберіть <code>windows_amd64.zip</code> і двічі клацніть
+              <code>loka.exe</code>. Для <strong>Linux</strong> виберіть <code>linux_amd64.tar.gz</code>
+              і запустіть <code>./loka</code> з розпакованої теки.</p>
+            <p>Для <strong>macOS</strong> виберіть <code>darwin_arm64</code> для Apple silicon
+              або <code>darwin_amd64</code> для Intel. Запустіть <code>./loka</code> у терміналі.</p>
+            <p>У <a href="https://github.com/sprytnyk/loka#install">README</a> описано,
+              як перевірити архів або встановити Loka за допомогою Go.</p>
+          </details>
+          <details id="terminal">
+            <summary>Як користуватися Loka в терміналі?</summary>
+            <p>Запустіть <code>loka r</code> на комп’ютері, який прийматиме файли.
+              На іншому виконайте <code>loka s holiday.mp4</code> і виберіть пристрій за номером.</p>
+            <p>Команда <code>loka me</code> покаже ваш ID та адреси,
+              <code>loka share itinerary.pdf</code> виведе посилання для завантаження,
+              а <code>loka -h</code> покаже всі команди.</p>
+            <div class="terminal">
+              <div class="chrome">Термінал</div>
+              <div class="screen" role="region" tabindex="0" data-terminal aria-label="У терміналі Loka дає вибрати пристрій за номером, надіслати файл і поділитися посиланням"></div>
             </div>
           </details>
           <details>
-            <summary>Як запустити Loka?</summary>
-            <div>
-              <p>
-                Завантажте архів для свого пристрою з
-                <a href="https://github.com/sprytnyk/loka/releases/latest">Releases</a> і
-                розпакуйте його. У Windows двічі клацніть <code>loka.exe</code>. У Linux або
-                macOS запустіть <code>./loka</code> з розпакованої теки. Щоб запускати Loka
-                в терміналі з будь-якої теки, покладіть файл у теку з <code>PATH</code>.
-              </p>
-              <p>
-                Якщо macOS блокує Loka через невідомого розробника, виконайте цю команду
-                один раз із розпакованої теки.
-              </p>
-              <pre>xattr -d com.apple.quarantine loka</pre>
-              <p>
-                Якщо у вас є Go, можна також виконати
-                <code>go install github.com/sprytnyk/loka@latest</code>.
-              </p>
-            </div>
+            <summary>Чому я не бачу іншого комп’ютера?</summary>
+            <p>Переконайтеся, що обидва комп’ютери в одній мережі й на них запущено Loka.
+              Якщо іншого комп’ютера немає в списку, введіть його адресу й порт.
+              Деякі гостьові мережі Wi-Fi блокують з’єднання між пристроями.</p>
+            <p>Якщо порт зайнятий, запустіть <code>loka --port 0</code>, щоб Loka вибрала вільний.</p>
           </details>
           <details>
-            <summary>Як перевірити завантажений архів?</summary>
-            <div>
-              <p>
-                Покладіть <code>SHA256SUMS</code> і <code>SHA256SUMS.asc</code> з релізу поруч
-                з архівом. Виконайте цю команду, щоб перевірити архів.
-              </p>
-              <pre>gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --ignore-missing -c SHA256SUMS</pre>
-            </div>
+            <summary>Що буде, якщо файл із такою назвою вже є?</summary>
+            <p>Loka збереже обидва файли. Якщо у вас уже є <code>report.pdf</code>,
+              новий файл матиме назву <code>report (1).pdf</code>.</p>
           </details>
           <details>
-            <summary>Як надіслати з телефона?</summary>
-            <div>
-              <p>
-                У Loka виберіть <strong>Отримати з телефона</strong>. Відскануйте QR-код камерою
-                телефона. Виберіть файли чи теку й надішліть їх. Прийміть файли на пристрої,
-                куди їх надіслали. На iPhone та iPad вибирайте файли, бо їхні браузери не дають
-                вибрати теку.
-              </p>
-              <p>
-                Щоб надіслати повідомлення, виберіть <strong>Текст</strong> і вставте його.
-                Якщо Loka показує кілька QR-кодів, виберіть код для мережі телефона.
-              </p>
-            </div>
+            <summary>Чи потрібен інтернет?</summary>
+            <p>Ні. Файли й текст передаються напряму між пристроями в локальній мережі.
+              Щоб надіслати файли з телефона, виберіть QR-код для його мережі.
+              Після перезапуску Loka відскануйте код знову.</p>
           </details>
-          <details>
-            <summary>Чому телефон пропонує встановити сертифікат?</summary>
-            <div>
-              <p>
-                Сертифікат дає браузеру телефона змогу перевірити, який пристрій відповів.
-                Встановіть його один раз, щоб відкривати Loka через HTTPS без попередження.
-                Якщо пропустите цей крок, Loka все одно шифруватиме з’єднання. Браузер
-                попередить, що не може перевірити пристрій.
-              </p>
-              <p>
-                Сертифікат діє лише для локальних адрес, тож його не можна використати, щоб
-                видати себе за вебсайт. Loka не змінює довірені сертифікати на пристрої,
-                де вона працює. Відкрийте там довідку Loka, щоб побачити відбиток у двох рядках.
-                У <a href="https://github.com/sprytnyk/loka#browser-links-and-certificates">README</a>
-                є кроки для перевірки відбитка перед встановленням.
-              </p>
-            </div>
-          </details>
-          <details>
-            <summary>Навіщо код з’єднання?</summary>
-            <div>
-              <p>
-                Під час першого з’єднання обидва пристрої з Loka показують шестизначний
-                код. Звірте коди, перш ніж отримати файли. Якщо коди різні, між пристроями
-                може бути посередник. Після першого передавання Loka запам’ятовує сертифікат
-                іншого пристрою й відхиляє передавання, якщо він зміниться. На телефоні
-                браузер перевіряє пристрій, на якому працює Loka, за встановленим сертифікатом.
-              </p>
-            </div>
-          </details>
-          <details>
-            <summary>Пристрої не бачать один одного. Що робити?</summary>
-            <div>
-              <p>
-                Деякі мережі Wi-Fi, часто гостьові, блокують з’єднання між пристроями.
-                Спробуйте іншу мережу або введіть адресу й порт іншого пристрою вручну. На
-                Windows дозвольте Loka доступ через брандмауер, коли він спитає. Якщо порт
-                за замовчуванням зайнятий, запустіть <code>loka --port 0</code>, щоб Loka
-                сама вибрала вільний порт. Можна також вказати порт вручну, наприклад
-                <code>loka --port 45000</code>.
-              </p>
-            </div>
-          </details>
-          <details>
-            <summary>Куди потрапляють отримані файли?</summary>
-            <div>
-              <p>
-                Loka зберігає файли в теці, яку ви вибираєте під час приймання. До завершення
-                передавання файли лежать у прихованій теці. Якщо назва вже зайнята, Loka
-                додає номер до назви нового файла. Якщо передавання не вдалося, Loka
-                видаляє тимчасові файли. Вона пам’ятає останню теку, доки працює.
-              </p>
-            </div>
-          </details>
-          <details>
-            <summary>Чи надсилає вона щось за межі моєї мережі?</summary>
-            <div>
-              <p>
-                Файли йдуть напряму між пристроями у вашій мережі. Loka не стежить за вами.
-                Вона відкриває сторінку за адресою <code>http://127.0.0.1</code>, яка працює
-                лише на пристрої, де працює Loka. У
-                <a href="https://github.com/sprytnyk/loka/blob/main/PROTOCOL.md">PROTOCOL.md</a>
-                описано, як пристрої з’єднуються й передають файли.
-              </p>
-            </div>
+          <details id="security">
+            <summary>Як перевірити, кому я надсилаю файли?</summary>
+            <p>Loka шифрує передавання між комп’ютерами. Два комп’ютери можуть мати однаковий
+              ID із двох слів. Перш ніж прийняти файли вперше, звірте шестизначні коди.
+              Якщо вони різні, скасуйте передавання.</p>
+            <p>Посилання для телефона й завантаження відкривайте одразу через <code>https://</code>.
+              Хтось у мережі може підмінити початкову сторінку <code>http://</code> і викрасти посилання.</p>
+            <p>Щоб браузер міг перевірити комп’ютер, виберіть на телефоні
+              <strong>Установити сертифікат</strong>. Перш ніж довіряти сертифікату, звірте відбиток
+              SHA-256 у налаштуваннях телефона з відбитком під кнопкою <strong>?</strong> на комп’ютері.
+              Докладніше про це в <a href="https://github.com/sprytnyk/loka#browser-links-and-certificates">інструкції</a>.</p>
           </details>
         </div>
       </section>
 
-      <section class="cta">
-        <div class="wrap">
-          <span class="logo" aria-hidden="true"
-            ><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6M4 7h5M4 17h5" /></svg
-          ></span>
-          <h2>Спробуйте Loka</h2>
-          <div data-downloads>
-            <div class="downloads">
-              <a class="button primary" href="https://github.com/sprytnyk/loka/releases/latest"
-                >Завантажити</a
-              >
-            </div>
-            <p class="download-note">Loka безкоштовна й має відкритий код за ліцензією MIT.</p>
-          </div>
+      <details class="wrap comparison" id="compare">
+        <summary id="compare-heading">Чим Loka відрізняється від інших програм?</summary>
+        <div class="compare" role="region" aria-labelledby="compare-heading" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Програма</th>
+                <th scope="col">Що запустити на пристрої</th>
+                <th scope="col">Браузер на іншому пристрої</th>
+                <th scope="col">Де працює</th>
+                <th scope="col">Шифрування файлів</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><a href="https://github.com/sprytnyk/loka/releases/latest">Loka</a></th>
+                <td>Одна програма для браузера й термінала</td>
+                <td>Передавання файлів в обидва боки через браузер у тій самій мережі. Вхідні передавання підтверджуйте в Loka.</td>
+                <td>Знаходить інші пристрої з Loka в тій самій мережі. Працює без інтернету.</td>
+                <td>Шифрування між комп’ютерами з Loka</td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://github.com/schollz/croc">croc</a></th>
+                <td>Одна програма для термінала</td>
+                <td>Надсилайте й отримуйте файли за кодом на <a href="https://getcroc.com/">сайті croc</a>.</td>
+                <td>Передавання в локальній мережі через термінал працює без інтернету. Сайт і частина передавань через інтернет використовують віддалений сервер для пересилання файлів.</td>
+                <td>Наскрізне шифрування</td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://github.com/chyok/st">st</a></th>
+                <td>Одна програма для термінала</td>
+                <td>Передавання файлів в обидва боки через браузер у тій самій мережі. st автоматично зберігає отримані файли.</td>
+                <td>Знаходить інші пристрої зі st у тій самій мережі. Працює без інтернету.</td>
+                <td>Звичайний HTTP</td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://localsend.org/">LocalSend</a></th>
+                <td>Застосунок або окрема програма для термінала</td>
+                <td>Передавання файлів в обидва боки через браузер у тій самій мережі. Є окремий <a href="https://github.com/localsend/web">вебзастосунок</a>.</td>
+                <td>Настільні та мобільні застосунки працюють у тій самій мережі без інтернету. Вебзастосунок за замовчуванням використовує віддалений сервер для з’єднання пристроїв.</td>
+                <td>Шифрує передавання між застосунками за замовчуванням</td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://github.com/iamsami101/Flashbyte">Flashbyte</a></th>
+                <td>Настільний застосунок</td>
+                <td>Застосунок Flashbyte на обох пристроях</td>
+                <td>Локальна мережа. Працює без інтернету.</td>
+                <td>Підтримує TLS</td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://wanetty.github.io/upgopher/">Upgopher</a></th>
+                <td>Один файл із вбудованою сторінкою</td>
+                <td>Надсилайте й завантажуйте файли зі сторінки спільної теки.</td>
+                <td>Під’єднуйтеся до пристрою з Upgopher у своїй мережі. Можна також налаштувати доступ через інтернет.</td>
+                <td>Можна ввімкнути HTTPS і шифрування файлів у браузері</td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://muhamadjawdatsalemalakoum.github.io/dropwire/">Dropwire</a></th>
+                <td>Настільний застосунок</td>
+                <td>Застосунок Dropwire на обох пристроях</td>
+                <td>Знаходить пристрої в тій самій мережі й може надсилати файли через інтернет. Якщо пряме з’єднання не вдається, файли пересилає публічний сервер.</td>
+                <td>Наскрізне шифрування</td>
+              </tr>
+              <tr>
+                <th scope="row"><a href="https://github.com/Aditya-Karn234/PeerPayload">PeerPayload Connect</a></th>
+                <td>Застосунок для Windows або Linux</td>
+                <td>Застосунок Connect на обох пристроях. Є версія для Android.</td>
+                <td>Працює в тій самій мережі й через інтернет. Сервер допомагає з’єднати пристрої. Якщо пряме з’єднання не вдається, файли пересилає сервер.</td>
+                <td>Наскрізне шифрування</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </section>
+      </details>
     </main>
 
     <footer>
       <div class="wrap">
         <div class="links">
+          <a class="brand" href="./"><img src="../assets/icon.svg" width="32" height="32" alt="" />Loka</a>
           <a href="https://github.com/sprytnyk/loka">GitHub</a>
           <a href="https://github.com/sprytnyk/loka/releases">Релізи</a>
           <a href="https://github.com/sprytnyk/loka/blob/main/PROTOCOL.md">Протокол</a>
           <a href="https://github.com/sprytnyk/loka/blob/main/LICENSE">Ліцензія MIT</a>
-          <a href="../" data-lang="en" hreflang="en" lang="en"><span aria-hidden="true">🇬🇧</span> In English</a>
+          <a href="../" data-lang="en" hreflang="en" lang="en">In English</a>
         </div>
         <p>Зробив <a href="https://sprytnyk.dev">sprytnyk</a> в Україні.</p>
       </div>
     </footer>
 
-    <script src="../assets/site.js?v=terminal-picker-3"></script>
+    <script src="../assets/site.js?v=5"></script>
   </body>
 </html>

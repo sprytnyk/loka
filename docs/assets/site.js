@@ -12,24 +12,18 @@
       windows: "Download for Windows",
       mac_arm64: "macOS · Apple silicon",
       mac_x64: "macOS · Intel",
-      linux_short: "Linux",
-      windows_short: "Windows",
       all: "All downloads",
       toLight: "Switch to the light theme",
       toDark: "Switch to the dark theme",
-      version: (v, d) => `Version ${v} came out on ${d}. Loka is free and open source under the MIT licence.`,
     },
     uk: {
       linux: "Завантажити для Linux",
       windows: "Завантажити для Windows",
       mac_arm64: "macOS · Apple silicon",
       mac_x64: "macOS · Intel",
-      linux_short: "Linux",
-      windows_short: "Windows",
       all: "Усі завантаження",
       toLight: "Увімкнути світлу тему",
       toDark: "Увімкнути темну тему",
-      version: (v, d) => `Версія ${v} вийшла ${d}. Loka безкоштовна й має відкритий код за ліцензією MIT.`,
     },
   }[lang];
 
@@ -50,8 +44,7 @@
 
   function themes() {
     const site = document.documentElement;
-    const toggle = document.querySelector('[data-theme-toggle="site"]');
-    if (!toggle) return;
+    const toggles = document.querySelectorAll("[data-theme-toggle]");
     const systemTheme = window.matchMedia?.("(prefers-color-scheme: dark)");
 
     function nextTheme() {
@@ -61,26 +54,34 @@
     }
 
     function render() {
-      const theme = nextTheme();
-      const label = theme === "light" ? TEXT.toLight : TEXT.toDark;
-      toggle.dataset.nextTheme = theme;
-      toggle.setAttribute("aria-label", label);
-      toggle.title = label;
+      const next = nextTheme();
+      const label = next === "light" ? TEXT.toLight : TEXT.toDark;
+      for (const toggle of toggles) {
+        toggle.dataset.nextTheme = next;
+        toggle.setAttribute("aria-label", label);
+        toggle.title = label;
+        toggle.hidden = false;
+      }
+      const screenshot = document.querySelector(".screenshot");
+      const source = screenshot.querySelector("source");
+      const light = next === "dark";
+      source.media = light ? "all" : "not all";
+      screenshot.href = light ? source.srcset : screenshot.querySelector("img").src;
     }
 
-    toggle.addEventListener("click", () => {
-      const theme = nextTheme();
-      site.dataset.theme = theme;
-      remember("loka-site-theme", theme);
-      render();
-    });
+    for (const toggle of toggles) {
+      toggle.addEventListener("click", () => {
+        site.dataset.theme = nextTheme();
+        remember("loka-site-theme", site.dataset.theme);
+        render();
+      });
+    }
     if (typeof systemTheme?.addEventListener === "function") {
       systemTheme.addEventListener("change", render);
     } else if (typeof systemTheme?.addListener === "function") {
       systemTheme.addListener(render);
     }
     render();
-    toggle.hidden = false;
   }
 
   // What the terminal shows. The output is what Loka prints, with documentation
@@ -242,7 +243,7 @@
     const help = $("[data-demo-help]");
     help.addEventListener("click", () => {
       const more = el("a", "", say("helpMore"));
-      more.href = "#faq";
+      more.href = "#security";
       more.addEventListener("click", () => dialog.close());
       showDialog(help.getAttribute("aria-label"), el("p", "", say("help")), more);
     });
@@ -285,7 +286,7 @@
     });
 
     const examples = {
-      files: ["/home/alex/Music/live-set.flac", "/home/alex/Downloads/manual.pdf", "/home/alex/Documents/itinerary.pdf"],
+      files: ["/home/alex/Music/live-set.flac", "/home/alex/Downloads/manual.pdf", "/home/alex/itinerary.pdf"],
       directory: ["/home/alex/Projects/website", "/home/alex/Documents/travel", "/home/alex/Pictures/weekend-photos"],
     };
     const selected = () => [...list.querySelectorAll("li > span")].map((s) => s.textContent);
@@ -390,7 +391,7 @@
 
     function transfer(title, contents, card) {
       const t = { status: "waiting", progress: 0, speed: null, stopped: false };
-      const item = card || el("div", "m-item enter");
+      const item = card || el("div", "m-item");
       item.textContent = "";
       const row = el("div", "m-row");
       const status = el("span", "m-status");
@@ -478,8 +479,7 @@
       send(name, 94);
     });
 
-    // the incoming transfer that is already on the page carries on once it's seen
-    const incoming = box.children[1];
+    const incoming = box.querySelector("[data-incoming]");
     if (incoming) {
       const t = transfer(incoming.querySelector("strong").textContent, { names: ["holiday-video.mp4"] }, incoming);
       t.status = "receiving";
@@ -487,7 +487,7 @@
       t.speed = 87.4;
       t.draw();
       if (calm) t.run("receiving", 87);
-      else whenSeen(root, () => sleep(900).then(() => t.run("receiving", 87)));
+      else whenSeen(incoming, () => sleep(900).then(() => t.run("receiving", 87)));
     }
 
     // Links use example addresses, so the demo never connects to a local device.
@@ -508,18 +508,11 @@
     }
     $("[data-phone]").addEventListener("click", () => showQr("r"));
 
-    function bindLink(item, fragment) {
-      const [qrButton, stopButton] = item.querySelectorAll(".m-link-buttons button");
-      qrButton.setAttribute("aria-haspopup", "dialog");
-      qrButton.addEventListener("click", () => showQr(fragment));
-      stopButton.addEventListener("click", () => item.remove());
-    }
-    for (const card of links.children) bindLink(card, "d");
     $("[data-create]").addEventListener("click", () => {
       const contents = payload();
       if (!contents) return;
       const fragment = contents.text === undefined ? "d" : "t";
-      const item = el("div", "m-item enter");
+      const item = el("div", "m-item");
       showContents(item, contents);
       const urls = el("div", "m-urls");
       urls.append(
@@ -528,13 +521,10 @@
         el("span", "url", demoUrl(fragment, "https")),
       );
       const buttons = el("div", "m-link-buttons");
-      for (const label of ["qr", "stop"]) {
-        const b = el("button", "m-btn sec", say(label));
-        b.type = "button";
-        buttons.append(b);
-      }
+      const qr = button(say("qr"), "sec", () => showQr(fragment));
+      qr.setAttribute("aria-haspopup", "dialog");
+      buttons.append(qr, button(say("stop"), "sec", () => item.remove()));
       item.append(urls, buttons);
-      bindLink(item, fragment);
       links.prepend(item);
     });
   }
@@ -628,10 +618,11 @@
 
   function system() {
     const p = `${navigator.userAgentData?.platform || ""} ${navigator.platform || ""} ${navigator.userAgent}`;
-    if (/android|iphone|ipad|ipod/i.test(p)) return "";
+    if (navigator.userAgentData?.mobile || /android|iphone|ipad|ipod|mobile/i.test(p)) return "";
+    if (/mac/i.test(p) && navigator.maxTouchPoints > 1) return "";
     if (/win/i.test(p)) return "windows";
     if (/mac/i.test(p)) return "mac";
-    if (/linux|x11|cros/i.test(p)) return "linux";
+    if (/linux/i.test(p) && !/arm|aarch64/i.test(p)) return "linux";
     return "";
   }
 
@@ -650,7 +641,6 @@
     const kept = {
       tag: release.tag_name,
       url: release.html_url,
-      date: release.published_at,
       files: Object.fromEntries(release.assets.map((a) => [a.name, a.browser_download_url])),
     };
     try {
@@ -662,67 +652,60 @@
   }
 
   async function downloads() {
-    const boxes = [...document.querySelectorAll("[data-downloads]")];
-    if (!boxes.length) return;
+    const os = system();
+    if (!os) return;
+    const downloads = document.querySelector(".downloads");
+    const template = downloads.querySelector(".button");
+    const all = el("a", "", TEXT.all);
+    all.href = template.href;
+    const platforms = {
+      linux: [["linux", "_linux_amd64.tar.gz"]],
+      windows: [["windows", "_windows_amd64.zip"]],
+      mac: [
+        ["mac_arm64", "_darwin_arm64.tar.gz"],
+        ["mac_x64", "_darwin_amd64.tar.gz"],
+      ],
+    };
+    const links = platforms[os].map(([key, suffix]) => {
+      const button = template.cloneNode(true);
+      button.querySelector("span").textContent = TEXT[key];
+      downloads.insertBefore(button, template);
+      return [button, suffix];
+    });
+    template.replaceWith(all);
     let release;
     try {
       release = await latestRelease();
     } catch {
       return; // the buttons already point at the releases page
     }
-    for (const badge of document.querySelectorAll("[data-version]")) {
-      badge.textContent = release.tag;
-      badge.hidden = false;
+    for (const [button, suffix] of links) {
+      const file = Object.keys(release.files).find((name) => name.endsWith(suffix));
+      if (file) button.href = release.files[file];
     }
-    const file = (suffix) =>
-      Object.entries(release.files).find(([name]) => name.endsWith(suffix))?.[1];
-    const links = {
-      linux: file("_linux_amd64.tar.gz"),
-      windows: file("_windows_amd64.zip"),
-      mac_arm64: file("_darwin_arm64.tar.gz"),
-      mac_x64: file("_darwin_amd64.tar.gz"),
-    };
-    const os = system();
-    const main = {
-      linux: [["linux", TEXT.linux]],
-      windows: [["windows", TEXT.windows]],
-      mac: [
-        ["mac_arm64", TEXT.mac_arm64],
-        ["mac_x64", TEXT.mac_x64],
-      ],
-    }[os] || [
-      ["linux", TEXT.linux_short],
-      ["windows", TEXT.windows_short],
-      ["mac_arm64", TEXT.mac_arm64],
-      ["mac_x64", TEXT.mac_x64],
-    ];
-    // Ukrainian dates end in "р.". The sentence adds its own full stop, so drop this one.
-    const when = new Date(release.date)
-      .toLocaleDateString(lang === "uk" ? "uk-UA" : "en-GB", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
-      .replace(/\.$/, "");
-    for (const box of boxes) {
-      const buttons = box.querySelector(".downloads");
-      buttons.textContent = "";
-      for (const [key, label] of main) {
-        if (!links[key]) continue;
-        const a = el("a", `button${os ? " primary" : ""}`, label);
-        a.href = links[key];
-        buttons.append(a);
-      }
-      const all = el("a", "button quiet", TEXT.all);
-      all.href = release.url;
-      buttons.append(all);
-      const note = box.querySelector(".download-note");
-      if (note) note.textContent = TEXT.version(release.tag.replace(/^v/, ""), when);
-    }
+    all.href = release.url;
+    const version = document.querySelector("[data-version]");
+    version.textContent = release.tag;
+    version.hidden = false;
+    document.querySelector(".download-note").prepend(`${release.tag} · `);
   }
 
+  function showSection(hash) {
+    const section = document.getElementById(hash.slice(1));
+    if (section instanceof HTMLDetailsElement) section.open = true;
+  }
+  window.addEventListener("hashchange", () => showSection(location.hash));
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link && link.hash === location.hash) showSection(link.hash);
+  });
+  showSection(location.hash);
+
   for (const link of document.querySelectorAll("[data-lang]")) {
-    link.addEventListener("click", () => remember("lang", link.dataset.lang));
+    link.addEventListener("click", () => {
+      remember("lang", link.dataset.lang);
+      if (!link.hash) link.hash = location.hash;
+    });
   }
 
   app();
