@@ -62,11 +62,6 @@
         toggle.title = label;
         toggle.hidden = false;
       }
-      const screenshot = document.querySelector(".screenshot");
-      const source = screenshot.querySelector("source");
-      const light = next === "dark";
-      source.media = light ? "all" : "not all";
-      screenshot.href = light ? source.srcset : screenshot.querySelector("img").src;
     }
 
     for (const toggle of toggles) {

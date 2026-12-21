@@ -62,12 +62,6 @@ nav { margin-left: auto; gap: 32px; font-size: .95rem; font-weight: 500; }
 [data-next-theme="dark"] .sun,
 [data-next-theme="light"] .moon { display: none; }
 
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
-  align-items: center;
-  gap: 5%;
-}
 .hero {
   background: radial-gradient(circle, var(--dots) .8px, transparent 1px) center / 18px 18px, var(--desk);
   border-bottom: 1px solid var(--line);
@@ -77,7 +71,7 @@ nav { margin-left: auto; gap: 32px; font-size: .95rem; font-weight: 500; }
 h1, h2, h3 { line-height: 1.12; font-weight: 600; text-wrap: balance; }
 h1 { font-size: clamp(2.1rem, 4.4vw, 3.625rem); line-height: 1.08; letter-spacing: -.03em; }
 h2 { font-size: clamp(2rem, 3.2vw, 2.625rem); letter-spacing: -.02em; }
-h2 + p { margin-top: 16px; }
+section h2 { max-width: 90%; }
 h3 { margin: 32px 0 8px; font-size: 1.18rem; }
 .intro p, section p, figcaption, footer { color: var(--muted); }
 .lead { max-width: 640px; font-size: 1.18rem; margin: 16px auto 24px; text-wrap: balance; }
@@ -777,20 +771,12 @@ figcaption { margin-bottom: 12px; font-size: .88rem; text-align: center; text-wr
   color: var(--strong);
 }
 
-section { padding: clamp(56px, 7vw, 96px) 0; }
-.screenshot { cursor: zoom-in; }
-.screenshot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-}
-.faq {
+section {
+  padding: clamp(56px, 7vw, 96px) 0;
   display: grid;
   grid-template-columns: 1fr minmax(0, 2fr);
-  border-top: 1px solid var(--line);
 }
+.faq { border-top: 1px solid var(--line); }
 .faq details + details, .comparison { border-top: 1px solid var(--line); }
 .faq summary, .comparison summary {
   display: flex;
@@ -887,7 +873,6 @@ footer .brand { font-size: 1.1rem; color: var(--strong); }
 @media (max-width: 1030px) {
   .lead { font-size: 1.08rem; }
   .downloads { column-gap: 12px; }
-  .split { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); gap: 4%; }
 }
 @media (max-width: 940px) {
   .top .wrap { min-height: 68px; gap: 12px; }
@@ -896,7 +881,7 @@ footer .brand { font-size: 1.1rem; color: var(--strong); }
 }
 @media (max-width: 840px) {
   .wrap, .intro { max-width: 620px; }
-  .split, .faq { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  section { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   h1 { font-size: clamp(1.875rem, 8.4vw, 3.5rem); }
   .credits { width: 100%; }
 }
