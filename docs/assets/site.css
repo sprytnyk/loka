@@ -25,13 +25,13 @@ button, summary { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
 .wrap { width: min(1160px, 90%); margin: auto; }
 .top { border-bottom: 1px solid var(--line); }
-.top .wrap, nav, .brand, .langs, .downloads, .button, .links {
+.top .wrap, nav, .brand, .langs, .downloads, .button, footer .wrap {
   display: flex;
   align-items: center;
 }
 .top .wrap { min-height: 80px; gap: 20px; }
-.top a, .links a { color: inherit; text-decoration: none; }
-.top a:hover, .links a:hover, .langs [aria-current] { color: var(--link); }
+.top a, footer a { color: inherit; text-decoration: none; }
+.top a:hover, footer a:hover, .langs [aria-current] { color: var(--link); }
 .brand { gap: 8px; font-size: 1.25rem; font-weight: 600; }
 nav { margin-left: auto; gap: 32px; font-size: .95rem; font-weight: 500; }
 .langs {
@@ -879,10 +879,10 @@ tbody tr:first-child > * { background: var(--soft); color: var(--strong); }
 }
 
 footer { border-top: 1px solid var(--line); font-size: .88rem; }
-footer .wrap { padding: 32px 0; }
-.links { gap: 12px 24px; flex-wrap: wrap; margin-bottom: 16px; }
-.links .brand { font-size: 1.1rem; color: var(--strong); }
-.links [data-lang] { margin-left: auto; }
+footer .wrap { flex-wrap: wrap; gap: 12px 24px; padding: 32px 0; }
+footer .brand { font-size: 1.1rem; color: var(--strong); }
+.credits { margin-left: auto; }
+.credits a { text-decoration: underline; }
 
 @media (max-width: 1030px) {
   .lead { font-size: 1.08rem; }
@@ -890,12 +890,15 @@ footer .wrap { padding: 32px 0; }
   .split { grid-template-columns: minmax(0, 38fr) minmax(0, 62fr); gap: 4%; }
 }
 @media (max-width: 940px) {
-  .wrap, .intro { max-width: 620px; }
   .top .wrap { min-height: 68px; gap: 12px; }
   nav .optional { display: none; }
   .langs { padding-left: 12px; }
+}
+@media (max-width: 840px) {
+  .wrap, .intro { max-width: 620px; }
   .split, .faq { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   h1 { font-size: clamp(1.875rem, 8.4vw, 3.5rem); }
+  .credits { width: 100%; }
 }
 @media (max-width: 480px) {
   .downloads:has(a + a) + .download-note { min-height: 2lh; }
@@ -904,8 +907,7 @@ footer .wrap { padding: 32px 0; }
   .brand img { width: 32px; height: 32px; }
   nav { display: none; }
   .langs { margin-left: auto; border: 0; }
-  .links { display: grid; grid-template-columns: 1fr 1fr; justify-items: start; }
-  .links [data-lang] { grid-area: 1 / 2; }
+  footer .brand { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
