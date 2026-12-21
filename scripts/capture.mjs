@@ -14,7 +14,8 @@ const name = 'Studio Desktop';
 const laptop = {id: 'laptop', name: 'Studio Laptop', host: '192.0.2.21', port: 45873};
 const pc = {id: 'pc', name: 'Living Room PC', host: '192.0.2.22', port: 45873};
 const state = {name, peers: [laptop, pc], addresses: ['192.0.2.20'], transfers: []};
-const desktop = {width: 1600, height: 840, deviceScaleFactor: 0.75, mobile: false};
+const captureWidth = 2400;
+const desktop = {width: 1600, height: 840, deviceScaleFactor: captureWidth / 1600, mobile: false};
 
 const sampleFiles = ['itinerary.pdf', 'weekend-photos.zip'];
 const samplePaths = sampleFiles.map(file => `/home/alex/Documents/${file}`);
@@ -172,10 +173,10 @@ async function capture(directory, env) {
   async function fitPreview() {
     const height = await evaluate('document.documentElement.scrollHeight');
     if (height <= desktop.height) return;
-    // Grow the viewport in 40 × 21 steps and keep the output at 1200 × 630.
     const steps = Math.ceil((height + 16) / 21);
+    const width = steps * 40;
     await send('Emulation.setDeviceMetricsOverride', {
-      width: steps * 40, height: steps * 21, deviceScaleFactor: 30 / steps, mobile: false,
+      width, height: steps * 21, deviceScaleFactor: captureWidth / width, mobile: false,
     });
     assert.ok(await evaluate('document.documentElement.scrollHeight <= innerHeight'), 'Desktop preview is clipped');
   }
