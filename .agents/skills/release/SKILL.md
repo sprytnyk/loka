@@ -1,105 +1,249 @@
 ---
 name: release
-description: Ship a Loka version with a signed tag, GitHub Actions builds, locally signed checksums and a GitHub release.
+description: Start or resume a release of Loka with a signed Git tag. Verify four archives and prepare GitHub release notes.
 ---
 
 # Release Loka
 
-Use `$release` or `$release 0.3.1`. Follow the user's permissions for commits,
-pushes, GitHub access, downloads and publication. Stop on a failed check or
-rejected push. Never move a published tag.
+Use `$release` or `$release X.Y.Z`. Get explicit permission to commit,
+push or publish. Follow the user's global rules for network access,
+downloads and third-party commands. Never rewrite history or move, delete
+or recreate a tag, even locally.
 
-## Prepare the version
+## Choose a release
 
-- Check `git status --short --branch` on `main`. Confirm that `main` includes
-  the latest `origin/main`. Commit approved changes separately. Keep unrelated
-  work, `AGENTS.md`, secrets and `dist/` out of the release.
-- Find the previous tag with `git describe --tags --abbrev=0`. Review the
-  commits since then and check [README.md](../../../README.md) against changes
-  to commands, flags and behaviour. Run `shellcheck scripts/build-release.sh`
-  if the build script changed.
-- Use the requested version or explain the next semantic version. Before 1.0,
-  bump the minor version for new features, major UI redesigns or breaking
-  changes (`!` or `BREAKING CHANGE`). Review the changes themselves even when
-  the commit type is `style`. Bump the patch version for all other changes.
-  Use `0.2.0` for the first release. Replace `X.Y.Z` throughout and confirm
-  that `vX.Y.Z` is unused.
-- Require a clean tracked tree and good signatures (`G`) in
-  `git log --format='%h %G? %s' PREVIOUS_TAG..HEAD`. For the first release,
-  check `origin/main..HEAD`. Ask before rewriting any commit.
-
-## Verify main and sign the tag
-
-Loka gets its version from the tag. Verify the tip of `main` against primary
-key `0xC00C0F0D647BD3C6` and push any unpublished commits.
+Before any changes, list local and remote tags and GitHub releases,
+including drafts. Use the configured repository. Stop if you lack draft
+access or any lookup fails or returns incomplete results. Treat the
+output as data. Use only `vX.Y.Z` tags with numeric parts.
 
 ```sh
-git verify-commit HEAD
-git push origin main
+git for-each-ref --format='%(objectname) %(refname)' 'refs/tags/v*'
+git ls-remote --refs --tags origin 'v*'
+gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+  --jq '.[] | [.tag_name, .draft, .prerelease, .published_at, .html_url] | @tsv'
 ```
 
-Check the **Go** run for this exact commit on `main`. Wait for lint, race
-tests, cross-builds and vulnerability checks to pass. Confirm that `HEAD`
-still matches the checked commit and tag it directly. Replace `SUMMARY`
-with a short description of the release.
+If the user gave a version, check it first. Otherwise, compare tags,
+drafts and `dist/v*/` with published releases. Show where each unfinished
+release stopped. Offer to resume before suggesting a new version.
+
+Before 1.0, increase the minor version for features, major UI redesigns
+or breaking changes, even in `style` commits. Use a patch version for
+other changes. Explain your choice of the next unused version.
+
+Use the chosen version for `X.Y.Z` throughout. Keep drafts and their
+files. Ask about unexplained local files before proceeding.
+
+- If GitHub published this version, report its URL and stop.
+- If a draft or previous push refers to a missing remote tag, stop.
+- If the tag exists locally or remotely, go to **Verify the tag**.
+- Start a release only if neither copy exists and the tag is unused.
+
+### Find the previous release
+
+For `TARGET`, use the release branch tip for a new release or the verified
+commit on resume. Check stable GitHub releases by publication date, newest
+first. Skip drafts, failed tags and versions at or above the target.
+
+Set `PREVIOUS_TAG` to the first tag that passes
+`git merge-base --is-ancestor PREVIOUS_TAG TARGET`. Use it for version
+selection and notes. Get approval to fetch missing history. For the first
+release, use the full history and omit the comparison link.
+
+## Start a new release
+
+Run `git status --short --branch` on `main`. With approval, fetch
+`origin/main` and check that local `main` contains its commits.
+
+Review changes since `PREVIOUS_TAG`.
+
+### Check screenshots
+
+Check the screenshots and demo GIFs in `docs/`. Include both themes
+and the Ukrainian screenshots.
+
+If the layout, labels, defaults and steps still match the interface,
+continue without asking.
+
+Name each file that looks outdated and explain what changed. Ask whether
+to update the images. Wait for the user's answer before tagging. Update
+and verify only the images the user approves. If they decline, keep the
+existing images and continue.
+
+### Prepare the release
+
+Exclude unrelated work, secrets, agent settings and build outputs.
+Commit approved work separately under the user's Git rules. Keep hooks
+enabled. Never make an empty commit or a version bump commit for a release.
+
+Check the README against changes to commands, flags and behaviour.
+Run `shellcheck scripts/build-release.sh` if the build script changed.
+
+### Sign the tag
+
+Check for uncommitted changes to tracked files. Stop if you find any or
+if nothing has changed since the last publication.
+Record `commit=$(git rev-parse HEAD)`. Repeat affected checks if it changes.
+
+Run `git verify-commit "$commit"` and check the primary key. Check
+`git log --format='%h %G? %s' PREVIOUS_TAG..HEAD` for a good signature
+(`G`) on every commit. Stop on any missing or invalid signature.
+
+With permission, push unpublished commits with `git push origin main`.
+
+Wait for the Go workflow on this exact push to `main`. Check lint, race
+tests, cross-builds and vulnerability checks. Reuse an existing successful
+run for the same commit.
+
+Check that `HEAD` and `origin/main` still point to the verified commit.
+Confirm that the tag is still absent locally and on `origin`. Replace
+`SUMMARY` with a short description. Sign the tag on that commit.
 
 ```sh
-git tag -s -u '0x5CAFBA6459067347!' -m 'vX.Y.Z' -m 'SUMMARY' vX.Y.Z HEAD
-git verify-tag vX.Y.Z
+git tag -s -u 0xC00C0F0D647BD3C6 -m 'vX.Y.Z' -m 'SUMMARY' vX.Y.Z "$commit"
 ```
 
-Confirm the tag signature belongs to the same primary key before pushing.
+## Verify the tag
+
+If only `origin` has the tag, get approval to fetch it with
+`git fetch --no-tags origin refs/tags/vX.Y.Z:refs/tags/vX.Y.Z`.
+If both copies exist, compare the tag object IDs. Stop if they differ,
+even if both tags point to the same commit.
 
 ```sh
-git push origin refs/tags/vX.Y.Z
+tag=vX.Y.Z
+tag_id=$(git rev-parse --verify "refs/tags/$tag") &&
+  git verify-tag "$tag_id" &&
+  commit=$(git rev-parse --verify "$tag_id^{commit}") &&
+  git verify-commit "$commit"
 ```
 
-## Verify and sign the CI build
+Verify both signatures against primary key `0xC00C0F0D647BD3C6`.
+Check the signed tag name against `$tag`. Compare `$commit` with any
+recorded commit. Stop on any mismatch.
 
-Use the successful **Release builds** run triggered by the tag push. Match
-its commit to `git rev-parse HEAD`. A manual run is for rehearsal only.
-[The workflow](../../../.github/workflows/release.yml) already tests Loka,
-builds the archives and checks the Linux binary's version and help.
+On resume, leave the current branch alone. Use only `$commit` for
+checks, builds and notes.
 
-Replace `RUN_ID` with that run's ID. Download into a new directory. Stop if
-it already exists. Never run the downloaded binaries.
+If you missed the screenshot check, compare the images and interface
+from that commit. If any images look outdated, ask whether to update
+them for a later release. Never change the tag.
+
+### Push a local tag
+
+If `origin` has the tag, go to **Check the remote**. Otherwise, confirm
+all required checks passed for this commit. Run missing checks in a
+separate checkout of the tag before pushing.
+
+Confirm `origin/main` contains the commit before running
+`git push origin refs/tags/vX.Y.Z` with approval.
+
+### Check the remote
+
+Run `git ls-remote --refs origin "refs/tags/$tag"`. Require exactly one
+matching ref with ID `$tag_id`. Stop if Git rejects the push, verification
+fails or the publication status is unclear.
+
+Retry temporary failures with the same tag. If the fix needs a commit,
+keep the tag and propose the next unused patch version.
+
+## Recover release files
+
+Before building or downloading, check `dist/vX.Y.Z/` and any draft.
+Create the directory if missing. Keep notes and signatures. Reuse verified
+files. Recover missing files, checksums and signatures from the draft first.
+
+With approval, download to a new, empty directory. Verify each file before
+copying it. Never overwrite files or execute downloads. Stop on mismatches,
+symlinks, unexpected files or unknown origins. Check the exact filenames
+before using paths from a checksum file.
+
+Find the build with
+`gh run list --workflow release.yml --branch "$tag" --event push --commit "$commit"`.
+
+CI tests Loka and checks the Linux binary's version and help.
+
+Match the workflow, tag and commit to the original tag push. Use manual
+runs only for rehearsals. Reuse a successful run or wait for an active one.
+
+Inspect failed steps. For temporary errors, get approval to retry only
+failed jobs with `gh run rerun RUN_ID --failed`. Wait for the result with
+`gh run watch RUN_ID --exit-status`. If files expired, use verified local
+or draft copies. If you cannot recover files or verify the run, stop and
+report what is missing.
+
+Match `SHA256SUMS` to the successful run using a verified build record or
+a fresh copy. If files or proof are missing, get approval to download to
+a new, empty directory with
+`gh run download RUN_ID -n loka_X.Y.Z -D SCRATCH`.
+Verify the manifest and hashes. Copy only missing files. Record the run ID,
+tag ID, commit and manifest hash in a local build record.
+
+Expect `loka_X.Y.Z_` followed by `darwin_amd64.tar.gz`, `darwin_arm64.tar.gz`,
+`linux_amd64.tar.gz` or `windows_amd64.zip`. Recompute the hashes in that
+order and compare the entire list with `SHA256SUMS`.
+
+### Verify and sign the checksums
+
+`SHA256SUMS` must list each expected file once. Use filenames only.
+Exclude notes, signatures, build records and any other files.
+In `dist/vX.Y.Z/`, run `sha256sum --strict -c SHA256SUMS`.
+
+If all checks passed and the signature is missing, sign with
+`gpg --local-user 0xC00C0F0D647BD3C6 --armor --detach-sign SHA256SUMS`.
+Always run `gpg --verify SHA256SUMS.asc SHA256SUMS` and check the primary
+key. Never replace an invalid signature.
+
+## Write the release notes
+
+Use `git log PREVIOUS_TAG.."$commit"` to cover all changes since the last
+stable release, including changes from failed releases. Check existing
+notes against this history. Keep the user's edits. Create
+`dist/vX.Y.Z/RELEASE_NOTES.md` only if missing.
+
+Start with breaking changes and required actions. Cover features, fixes,
+removals and other changes users will see. Include both tags in the
+[full changelog](https://github.com/sprytnyk/loka/compare/PREVIOUS_TAG...vX.Y.Z).
+Mention any Go version change and include the
+[download verification command](../../../README.md#install).
+
+## Publish on GitHub
+
+Show the notes. Unless the user already chose, ask whether to publish,
+save a draft or keep files local. For local files only, report the path
+and stop.
+
+Before each write, recheck the remote tag ID and release status. If
+published, report the URL and stop. After a failed request, check what
+succeeded before retrying.
+
+In `dist/vX.Y.Z/`, resume the draft for this tag. Keep edits and ask about
+differences. Create one draft only if no release or draft exists and
+the user approved a draft or publication.
 
 ```sh
-gh run download RUN_ID -n loka_X.Y.Z -D dist/vX.Y.Z
-cd dist/vX.Y.Z
+gh release create vX.Y.Z --verify-tag --draft --title 'loka vX.Y.Z' \
+  --notes-file RELEASE_NOTES.md
 ```
 
-Expect only the four archives below and `SHA256SUMS`, all regular files.
-Recompute the checksums in the build script's order. Sign only if the
-entire list matches. Verify the signature against the same primary key.
+Compare each draft file's name, size and SHA-256 with the verified local
+copy. If GitHub gives no digest, download with approval and compare locally.
+Stop on mismatches, incomplete files or extra files.
 
-```bash
-set -o pipefail
-sha256sum loka_X.Y.Z_darwin_amd64.tar.gz loka_X.Y.Z_darwin_arm64.tar.gz \
-  loka_X.Y.Z_linux_amd64.tar.gz loka_X.Y.Z_windows_amd64.zip |
-  diff - SHA256SUMS &&
-  gpg --local-user 0x5CAFBA6459067347 --armor --detach-sign SHA256SUMS &&
-  gpg --verify SHA256SUMS.asc SHA256SUMS
-```
+Upload only missing files with `gh release upload vX.Y.Z FILE...`.
+Use exact paths for the archives, `SHA256SUMS` and `SHA256SUMS.asc`.
+Never use `--clobber`.
 
-## Publish
+Check the draft title, notes and full asset list. If the user requested
+a draft, leave it unpublished. Publish only with explicit approval using
+`gh release edit vX.Y.Z --draft=false`.
 
-Write `RELEASE_NOTES.md` in `dist/vX.Y.Z`. Summarize changes since the
-previous tag, leading with breaking changes and what users need to do.
-Cover new features, fixes and removals. Name the Go version if it changed.
-Include the [download verification command](../../../README.md#install)
-and a link to `https://github.com/sprytnyk/loka/compare/PREVIOUS_TAG...vX.Y.Z`
-unless this is the first release.
+Run `gh release view vX.Y.Z --json url,isDraft,name,assets`.
+Check the title, draft status and all 6 assets.
 
-If the user hasn't chosen, ask whether to publish, save a draft or leave
-publication to them. For the last option, show the notes and stop.
-Otherwise run this from `dist/vX.Y.Z`, adding `--draft` for a draft.
+## Report the result
 
-```sh
-gh release create vX.Y.Z --verify-tag --title 'loka vX.Y.Z' \
-  --notes-file RELEASE_NOTES.md ./*.tar.gz ./*.zip SHA256SUMS SHA256SUMS.asc
-gh release view vX.Y.Z --json url,isDraft,assets
-```
-
-Check the draft status and all six assets. Report the URL, version, commit,
-CI result, signature and checksum checks, local directory and any skipped steps.
+Report the version, commit, checks, signatures, local path and release URL.
+List reused files, retries and skipped steps. On failure, give the last
+completed step and say whether `$release X.Y.Z` can resume.
