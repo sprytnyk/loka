@@ -1,10 +1,24 @@
-# Loka
+<p align="center">
+  <img src="docs/assets/icon.svg" width="80" height="80" alt="">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.svg">
+    <img src="docs/wordmark.svg" height="80" alt="Loka">
+  </picture>
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/sprytnyk/loka?label=release)](https://github.com/sprytnyk/loka/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Made in Ukraine](https://img.shields.io/badge/made_in-Ukraine-ffd700.svg?labelColor=0057b7)
-[![Linux test coverage](https://codecov.io/gh/sprytnyk/loka/branch/main/graph/badge.svg)](https://codecov.io/gh/sprytnyk/loka)
-![AI-assisted](https://img.shields.io/badge/AI-assisted-orange)
+<h1 align="center">Encrypted local file sharing</h1>
+
+<p align="center">
+  <a href="https://github.com/sprytnyk/loka/releases/latest"><img src="https://img.shields.io/github/v/release/sprytnyk/loka?label=release&amp;color=007ec6" alt="Latest release"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/platforms-Linux_%7C_macOS_%7C_Windows-6a737d" alt="Platforms: Linux, macOS, Windows"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6a737d" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/AI-assisted-8250df" alt="AI-assisted">
+  <img src="https://img.shields.io/badge/made_in-Ukraine-ffd700.svg?labelColor=0057b7" alt="Made in Ukraine">
+  <br>
+  <a href="https://github.com/sprytnyk/loka/actions/workflows/go.yml"><img src="https://img.shields.io/github/actions/workflow/status/sprytnyk/loka/go.yml?branch=main&amp;label=CI" alt="CI status"></a>
+  <a href="https://github.com/sprytnyk/loka/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/sprytnyk/loka/release.yml?event=push&amp;label=release%20builds" alt="Release build status"></a>
+  <a href="https://codecov.io/gh/sprytnyk/loka"><img src="https://codecov.io/gh/sprytnyk/loka/branch/main/graph/badge.svg" alt="Linux test coverage"></a>
+</p>
 
 Share files, directories and text on your local network. Transfers between
 computers are encrypted. Loka works offline on Linux, Windows and macOS.
