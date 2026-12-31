@@ -139,20 +139,30 @@ func (d *Discovery) serve(ctx context.Context, conn net.PacketConn) {
 			}
 			continue
 		}
-		if isQuery(buf[:n], d.self.ID) {
-			select {
-			case d.asked <- struct{}{}:
-			default:
-			}
-			continue
-		}
-		host, _, _ := net.SplitHostPort(from.String())
-		if p, ok := parseAnnouncement(buf[:n], host, d.self.ID); ok {
-			d.mu.Lock()
-			d.peers[p.ID] = p
-			d.mu.Unlock()
-		}
+		d.handlePacket(buf[:n], from)
 	}
+}
+
+func (d *Discovery) handlePacket(data []byte, from net.Addr) {
+	var a Announcement
+	if json.Unmarshal(data, &a) != nil || a.Service != "loka" || a.ID == d.self.ID {
+		return
+	}
+	if a.Query {
+		select {
+		case d.asked <- struct{}{}:
+		default:
+		}
+		return
+	}
+	host, _, _ := net.SplitHostPort(from.String())
+	if a.ID == "" || a.Port <= 0 || a.Port > 65535 || host == "" {
+		return
+	}
+	p := Peer{ID: a.ID, Name: Truncate(a.Name, 255), Host: host, Port: a.Port, seen: time.Now()}
+	d.mu.Lock()
+	d.peers[p.ID] = p
+	d.mu.Unlock()
 }
 
 // joinGroup listens on the discovery port and joins the multicast group on
@@ -234,7 +244,6 @@ func (d *Discovery) Search(ctx context.Context) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, searchFor)
-	defer cancel()
 	served := make(chan struct{})
 	go func() {
 		d.serve(ctx, conn)
@@ -273,8 +282,9 @@ func (d *Discovery) ask(m *multicaster) *time.Timer {
 // asked within searchFor, so their answers may still be coming. It is
 // false while List reports a problem.
 func (d *Discovery) Searching() bool {
-	_, _, searching := d.Status()
-	return searching
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.searching()
 }
 
 func (d *Discovery) searching() bool {
@@ -322,24 +332,6 @@ func (d *Discovery) setAnnounceErr(text string) {
 	d.mu.Unlock()
 }
 
-// isQuery says whether a datagram is another device asking every device
-// to announce itself.
-func isQuery(data []byte, selfID string) bool {
-	var a Announcement
-	return json.Unmarshal(data, &a) == nil && a.Service == "loka" && a.Query && a.ID != selfID
-}
-
-// parseAnnouncement checks a datagram and turns it into a peer. It ignores
-// this device's own announcements.
-func parseAnnouncement(data []byte, host, selfID string) (Peer, bool) {
-	var a Announcement
-	if json.Unmarshal(data, &a) != nil || a.Service != "loka" || a.ID == "" || a.ID == selfID ||
-		a.Port <= 0 || a.Port > 65535 || host == "" {
-		return Peer{}, false
-	}
-	return Peer{ID: a.ID, Name: truncate(a.Name, 255), Host: host, Port: a.Port, seen: time.Now()}, true
-}
-
 // multicastAddresses lists the interface addresses to join and announce on,
 // or the "any" address when there are none.
 func multicastAddresses() [][4]byte {
@@ -369,8 +361,8 @@ func control(c syscall.RawConn, f func(fd uintptr) error) error {
 	return opErr
 }
 
-// truncate shortens s to at most n bytes without splitting a character.
-func truncate(s string, n int) string {
+// Truncate shortens s to at most n bytes without splitting a character.
+func Truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}

@@ -10,14 +10,11 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/sprytnyk/loka/internal/desktop"
 	"github.com/sprytnyk/loka/internal/qr"
-	"github.com/sprytnyk/loka/internal/transfer"
 )
 
 //go:embed index.html
@@ -39,15 +36,15 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	case s.OnlyLinks || r.TLS == nil && !local:
 		mode = "check"
 	case local:
-		key, receiveToken, mode = s.key, s.ReceiveToken, "desktop"
+		key, receiveToken, mode = s.key, s.Session.ReceiveToken, "desktop"
 	}
-	name, _ := json.Marshal(s.name) // escapes <, > and &, so it is safe in a script
+	name, _ := json.Marshal(s.Session.Name) // escapes <, > and &, so it is safe in a script
 	// Whether installing the authority helps at the address this browser
 	// reached.
 	vouches := true
 	if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
 		if ap, err := netip.ParseAddrPort(a.String()); err == nil {
-			vouches = s.Trust.Vouches(ap.Addr())
+			vouches = s.Session.Trust.Vouches(ap.Addr())
 		}
 	}
 	body := strings.NewReplacer(
@@ -56,7 +53,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		"__LOKA_MODE__", mode,
 		"__LOKA_NAME__", string(name),
 		"__LOKA_VERSION__", label,
-		"__LOKA_CA_FINGERPRINT__", s.Trust.CAFingerprint(),
+		"__LOKA_CA_FINGERPRINT__", s.Session.Trust.CAFingerprint(),
 		"__LOKA_VOUCHES__", strconv.FormatBool(vouches),
 	).Replace(page)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -69,7 +66,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 func (s *Server) caCertificate(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/x-x509-ca-cert")
 	w.Header().Set("Content-Disposition", attachment(CAPath[1:]))
-	w.Write(s.Trust.CA())
+	w.Write(s.Session.Trust.CA())
 }
 
 // pickPaths opens the system's picker for files, a directory or a
@@ -79,8 +76,7 @@ func (s *Server) pickPaths(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Kind desktop.Kind `json:"kind"`
 	}
-	if err := readJSON(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err)
+	if !readJSON(w, r, &req, maxJSONRequest) {
 		return
 	}
 	if req.Kind != desktop.Files && req.Kind != desktop.Directory && req.Kind != desktop.Destination {
@@ -108,46 +104,16 @@ func (s *Server) pickPaths(w http.ResponseWriter, r *http.Request) {
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	session := r.Header.Get("X-Upload-Session")
 	name, err := url.PathUnescape(r.Header.Get("X-File-Path"))
-	parts, perr := transfer.SplitName(name)
-	if err != nil || perr != nil || session == "" || strings.Trim(session, "0123456789abcdefABCDEF") != "" {
+	if err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("Invalid upload path"))
 		return
 	}
-	for _, part := range parts {
-		if s.localName(part) != part {
-			writeError(w, http.StatusBadRequest, errors.New("Invalid upload path"))
-			return
-		}
-	}
-	root := filepath.Join(s.temp, "uploads", session)
-	target := filepath.Join(append([]string{root}, parts...)...)
-	if r.Header.Get("X-Entry-Type") == "directory" {
-		err = os.MkdirAll(target, 0o700)
-	} else {
-		err = store(target, r.Body)
-	}
+	path, err := s.drops.Save(session, name, r.Header.Get("X-Entry-Type") == "directory", r.Body)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"path": filepath.Join(root, parts[0])})
-}
-
-// store writes a new file, refusing to replace one.
-func store(target string, body io.Reader) error {
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, body); err != nil {
-		f.Close()
-		os.Remove(target)
-		return err
-	}
-	return f.Close()
+	writeJSON(w, http.StatusOK, map[string]string{"path": path})
 }
 
 // qrCode draws text, a link, as a QR code for the page.
@@ -155,8 +121,7 @@ func (s *Server) qrCode(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Text string `json:"text"`
 	}
-	if err := readJSON(w, r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err)
+	if !readJSON(w, r, &req, maxJSONRequest) {
 		return
 	}
 	code, err := qr.Encode(req.Text)

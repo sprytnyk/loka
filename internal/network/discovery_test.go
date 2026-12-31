@@ -33,8 +33,11 @@ func waitForPeers(d *Discovery, n int) []Peer {
 }
 
 func TestParseAnnouncement(t *testing.T) {
+	from := &net.UDPAddr{IP: net.ParseIP("192.0.2.10"), Port: 45873}
+	d := New(Announcement{ID: "self"})
 	valid := `{"service":"loka","id":"a","name":"desk","port":45873}`
-	if p, ok := parseAnnouncement([]byte(valid), "192.0.2.10", "self"); !ok || p.Host != "192.0.2.10" || p.Name != "desk" {
+	d.handlePacket([]byte(valid), from)
+	if p := d.peers["a"]; p.Host != "192.0.2.10" || p.Name != "desk" || p.Port != 45873 {
 		t.Fatalf("valid announcement rejected: %+v", p)
 	}
 	for _, bad := range []string{
@@ -45,7 +48,9 @@ func TestParseAnnouncement(t *testing.T) {
 		`{"service":"loka","id":"","name":"x","port":45873}`,
 		`not json`,
 	} {
-		if _, ok := parseAnnouncement([]byte(bad), "192.0.2.10", "self"); ok {
+		d := New(Announcement{ID: "self"})
+		d.handlePacket([]byte(bad), from)
+		if len(d.peers) != 0 || len(d.asked) != 0 {
 			t.Errorf("accepted %s", bad)
 		}
 	}
@@ -119,14 +124,22 @@ func TestSearchAsksDevicesToAnswer(t *testing.T) {
 }
 
 func TestQueryIsNotADevice(t *testing.T) {
-	query := `{"service":"loka","query":true,"id":"a"}`
-	if !isQuery([]byte(query), "self") || isQuery([]byte(query), "a") {
-		t.Fatal("isQuery")
+	from := &net.UDPAddr{IP: net.ParseIP("192.0.2.10"), Port: 45873}
+	d := New(Announcement{ID: "self"})
+	d.handlePacket([]byte(`{"service":"loka","query":true,"id":"self"}`), from)
+	if len(d.asked) != 0 {
+		t.Fatal("answered our own query")
 	}
-	if isQuery([]byte(`{"service":"loka","id":"a","name":"desk","port":45873}`), "self") {
+	d.handlePacket([]byte(`{"service":"loka","id":"a","name":"desk","port":45873}`), from)
+	if len(d.asked) != 0 {
 		t.Fatal("an announcement counted as a query")
 	}
-	if _, ok := parseAnnouncement([]byte(query), "192.0.2.10", "self"); ok {
+	d.handlePacket([]byte(`{"service":"loka","query":true,"id":"b"}`), from)
+	if len(d.asked) != 1 {
+		t.Fatal("ignored a query")
+	}
+	d.handlePacket([]byte(`{"service":"loka","query":true,"id":"b","port":45873}`), from)
+	if _, ok := d.peers["b"]; ok {
 		t.Fatal("a query counted as a device")
 	}
 }

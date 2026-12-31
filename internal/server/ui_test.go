@@ -26,12 +26,12 @@ func TestClearTransfersKeepsActiveTransfers(t *testing.T) {
 	done.Move(transfer.Receiving, transfer.Waiting)
 	done.Finish(nil)
 	active := transfer.New(transfer.Outgoing, "receiver", nil, 1, transfer.Waiting)
-	s.Transfers.Add(done)
-	s.Transfers.Add(active)
+	s.Session.Transfers.Add(done)
+	s.Session.Transfers.Add(active)
 	if code := api(t, s, base, "/api/clear-transfers", map[string]any{}, nil); code != http.StatusOK {
 		t.Fatalf("clear answered %d", code)
 	}
-	if s.Transfers.Get(done.ID) != nil || s.Transfers.Get(active.ID) == nil {
+	if s.Session.Transfers.Get(done.ID) != nil || s.Session.Transfers.Get(active.ID) == nil {
 		t.Fatal("clear should remove completed transfers and keep active ones")
 	}
 }
@@ -48,7 +48,7 @@ func TestPageCarriesKeyAndVersion(t *testing.T) {
 	if !strings.Contains(page, `<link rel="icon" href="data:image/svg+xml`) {
 		t.Error("page lacks an embedded tab icon")
 	}
-	for _, want := range []string{"const key = '" + s.key + "'", ">v1.2.3<", "const caFingerprint = '" + s.Trust.CAFingerprint() + "'", "Copying {name}…", "Надіслати на пристрій", " · ${transfer.progress}%"} {
+	for _, want := range []string{"const key = '" + s.key + "'", ">v1.2.3<", "const caFingerprint = '" + s.Session.Trust.CAFingerprint() + "'", "Copying {name}…", "Надіслати на пристрій", " · ${transfer.progress}%"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -89,7 +89,7 @@ func TestPlainHTTPGivesOtherDevicesOnlyTheWayToHTTPS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Transfers.Add(link)
+	s.Session.Transfers.Add(link)
 	fetch := func(path string) (*http.Response, []byte) {
 		req, _ := http.NewRequest(http.MethodGet, base+path, nil)
 		req.Host = "192.0.2.10:45873"
@@ -105,7 +105,7 @@ func TestPlainHTTPGivesOtherDevicesOnlyTheWayToHTTPS(t *testing.T) {
 		t.Fatalf("the page answered %d", resp.StatusCode)
 	}
 	resp, body := fetch(CAPath)
-	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, s.Trust.CA()) || resp.Header.Get("Content-Type") != "application/x-x509-ca-cert" {
+	if resp.StatusCode != http.StatusOK || !bytes.Equal(body, s.Session.Trust.CA()) || resp.Header.Get("Content-Type") != "application/x-x509-ca-cert" {
 		t.Fatalf("the certificate answered %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	for _, path := range []string{"/download/" + link.Token, "/api/state", "/peer/status/x"} {
@@ -173,7 +173,7 @@ func TestUploadKeepsEmptyDirectoriesAndDoesNotOverwrite(t *testing.T) {
 		t.Errorf("a bad session answered %d", code)
 	}
 	s.Close()
-	if _, err := os.Stat(s.temp); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(staged, "..", "..", "..")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("closing kept the uploaded files")
 	}
 }
@@ -226,8 +226,7 @@ func TestQRCodeForALink(t *testing.T) {
 // TestShareOnlyServesLinks checks a server like loka share's, which can't
 // accept transfers, offers neither the page nor the phone view.
 func TestShareOnlyServesLinks(t *testing.T) {
-	s := New("share", "test")
-	s.Trust = openTrust(t)
+	s := newTestServer(t, "share")
 	s.OnlyLinks = true
 	base := serve(t, s, nil)
 	for _, url := range []string{base, secure(base)} {
@@ -254,8 +253,7 @@ func TestShareOnlyServesLinks(t *testing.T) {
 // TestCheckPageSaysWhenTheCertificateCantHelp serves the check page at an
 // address Loka's authority can't vouch for, and checks it says so.
 func TestCheckPageSaysWhenTheCertificateCantHelp(t *testing.T) {
-	s := New("desktop", "test")
-	s.Trust = openTrust(t)
+	s := newTestServer(t, "desktop")
 	for _, c := range []struct {
 		local string
 		want  string

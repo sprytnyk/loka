@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sprytnyk/loka/internal/repository"
 	"github.com/sprytnyk/loka/internal/trust"
 )
 
@@ -17,11 +18,11 @@ import (
 // of a split port and checks each kind of client reaches the right one,
 // even while another connection sends nothing.
 func TestSplitServesHTTPAndTLSOnOnePort(t *testing.T) {
-	server, err := trust.Open(t.TempDir())
+	server, err := repository.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := trust.Open(t.TempDir())
+	client, err := repository.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,15 +170,11 @@ func TestSplitStopsOnOtherErrors(t *testing.T) {
 // open, while a transfer that proved itself keeps going and a new request
 // still gets an answer.
 func TestSplitClosesTheOldestSilentConnections(t *testing.T) {
-	defer func(m int, local func(net.Conn) bool) { maxUnproven, fromThisDevice = m, local }(maxUnproven, fromThisDevice)
-	maxUnproven = 4
-	fromThisDevice = func(net.Conn) bool { return false }
-
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, _ := Split(ln, nil)
+	plain, _ := split(ln, nil, 4, func(net.Conn) bool { return false })
 	inTransfer, release := make(chan struct{}), make(chan struct{})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })

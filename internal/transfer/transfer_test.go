@@ -165,43 +165,6 @@ func TestProgress(t *testing.T) {
 	}
 }
 
-func TestRegistryFindsLinksByToken(t *testing.T) {
-	var r Registry
-	link := New(Outgoing, "Link", nil, 0, Shared)
-	link.Token = "abc"
-	send := New(Outgoing, "receiver", nil, 0, Waiting)
-	r.Add(link)
-	r.Add(send)
-	if r.Link("abc") != link || r.Get(send.ID) != send || r.Link("") != nil {
-		t.Fatal("lookup returned the wrong transfer")
-	}
-	if all := r.All(); len(all) != 2 || all[0] != link {
-		t.Fatal("transfers are not kept in creation order")
-	}
-}
-
-func TestRegistryDropsTheOldestEndedTransfers(t *testing.T) {
-	var r Registry
-	running := New(Incoming, "sender", nil, 0, Waiting)
-	r.Add(running)
-	var ended []*Transfer
-	for range MaxEnded + 5 {
-		e := New(Outgoing, "Link", nil, 0, Stopped)
-		e.Token = RandomToken(9)
-		ended = append(ended, e)
-		r.Add(e)
-	}
-	if got := len(r.All()); got != MaxEnded+1 {
-		t.Fatalf("kept %d transfers, want %d", got, MaxEnded+1)
-	}
-	if r.Get(running.ID) != running {
-		t.Fatal("dropped a transfer that hasn't ended")
-	}
-	if r.Get(ended[4].ID) != nil || r.Link(ended[4].Token) != nil || r.Get(ended[5].ID) != ended[5] {
-		t.Fatal("didn't drop exactly the oldest ended transfers")
-	}
-}
-
 func TestPreviewKeepsWholeCharacters(t *testing.T) {
 	text := strings.Repeat("a", previewSize-1) + "é and more"
 	tr := NewText(Outgoing, "receiver", text, Pairing)
@@ -210,26 +173,5 @@ func TestPreviewKeepsWholeCharacters(t *testing.T) {
 	}
 	if got := NewText(Incoming, "sender", "secret", Pairing).View().Preview; got != "" {
 		t.Fatalf("incoming text shows preview %q", got)
-	}
-}
-
-func TestRegistryKeepsUnreadText(t *testing.T) {
-	var r Registry
-	unread := New(Incoming, "phone", nil, 4, Receiving)
-	unread.Kind = Text
-	unread.ReceiveText("note")
-	r.Add(unread)
-	for range MaxEnded + 1 {
-		ended := New(Outgoing, "receiver", nil, 1, Waiting)
-		ended.Stop()
-		r.Add(ended)
-	}
-	if r.Get(unread.ID) == nil {
-		t.Fatal("unread text was dropped")
-	}
-	unread.Dismiss()
-	r.Add(New(Outgoing, "receiver", nil, 1, Waiting))
-	if r.Get(unread.ID) != nil {
-		t.Fatal("read text was kept past the limit")
 	}
 }

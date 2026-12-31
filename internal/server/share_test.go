@@ -45,7 +45,7 @@ func addLink(t *testing.T, s *Server, paths ...string) *transfer.Transfer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Transfers.Add(link)
+	s.Session.Transfers.Add(link)
 	return link
 }
 
@@ -248,7 +248,7 @@ func TestStoppingALinkEndsAStalledDownload(t *testing.T) {
 		{"zip", func(dir string) []string { return []string{dir} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := New("receiver", "test")
+			s := newTestServer(t, "receiver")
 			ended := make(chan struct{}, 1)
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				defer func() { ended <- struct{}{} }()

@@ -48,7 +48,7 @@ func TestSendingAFileOver8GiB(t *testing.T) {
 	var sent, received atomic.Int64
 	go func() { w.CloseWithError(WriteTar(context.Background(), w, entries, &sent)) }()
 	destination := t.TempDir()
-	if err := Receive(context.Background(), r, destination, size, &received, identity); err != nil {
+	if _, err := Receive(context.Background(), r, destination, size, &received, identity); err != nil {
 		t.Fatal(err)
 	}
 	if sent.Load() != bigSize || received.Load() != bigSize {

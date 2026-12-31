@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/peer"
+	"github.com/sprytnyk/loka/internal/service"
 	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/trust"
 )
@@ -25,14 +27,14 @@ import (
 // token, and with wrong ones, and checks each is refused.
 func TestBrowserNeedsReceiveToken(t *testing.T) {
 	receiver, base := startServer(t)
-	for _, token := range []string{"", transfer.RandomToken(18), receiver.ReceiveToken + "x"} {
-		o := offer{Items: []string{"f"}, Size: 1, Token: token}
-		err := call(t.Context(), browser(receiver), http.MethodPost, secure(base)+"/peer/offer", "", o, nil)
-		if err == nil || err.Error() != errNeedsReceiveToken.Error() {
+	for _, token := range []string{"", transfer.RandomToken(18), receiver.Session.ReceiveToken + "x"} {
+		o := peer.Offer{Items: []string{"f"}, Size: 1, Token: token}
+		err := peer.Call(t.Context(), browser(receiver), http.MethodPost, secure(base)+"/peer/offer", "", o, nil)
+		if err == nil || err.Error() != service.ErrNeedsReceiveToken.Error() {
 			t.Errorf("token %q answered %v", token, err)
 		}
 	}
-	if n := len(receiver.Transfers.All()); n != 0 {
+	if n := len(receiver.Session.Transfers.All()); n != 0 {
 		t.Fatalf("the receiver keeps %d transfers", n)
 	}
 }
@@ -50,7 +52,7 @@ func TestPagesElsewhereHideReceiveToken(t *testing.T) {
 		}
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if strings.Contains(string(body), receiver.ReceiveToken) {
+		if strings.Contains(string(body), receiver.Session.ReceiveToken) {
 			t.Errorf("%s shows the receive token to another device", url)
 		}
 	}
@@ -67,14 +69,14 @@ func TestPairingFloodCantLockOutRememberedDevices(t *testing.T) {
 			t.Fatalf("new Loka offer %d: %v", i, err)
 		}
 	}
-	o := offer{Items: []string{"f"}, Size: 1, Token: receiver.ReceiveToken}
+	o := peer.Offer{Items: []string{"f"}, Size: 1, Token: receiver.Session.ReceiveToken}
 	room := maxOffers - keptForKnown - pairingTries // places left for browsers
 	for i := range maxOffers - pairingTries {
-		err := call(t.Context(), browser(receiver), http.MethodPost, secure(base)+"/peer/offer", "", o, nil)
+		err := peer.Call(t.Context(), browser(receiver), http.MethodPost, secure(base)+"/peer/offer", "", o, nil)
 		switch {
 		case i < room && err != nil:
 			t.Fatalf("browser offer %d: %v", i, err)
-		case i >= room && (err == nil || err.Error() != errTooManyOffers.Error()):
+		case i >= room && (err == nil || err.Error() != service.ErrTooManyOffers.Error()):
 			t.Fatalf("browser offer %d, past the %d places for unknown senders, answered %v", i, maxOffers-keptForKnown, err)
 		}
 	}
@@ -117,7 +119,7 @@ func TestRevealTwiceKeepsTheCode(t *testing.T) {
 	if err := reveal(t, client, base, reply, nonce); err != nil {
 		t.Fatal(err)
 	}
-	in := receiver.Transfers.Get(reply.ID)
+	in := receiver.Session.Transfers.Get(reply.ID)
 	code := in.View().Code
 	if err := reveal(t, client, base, reply, nonce); err == nil {
 		t.Error("a second reveal was taken")
@@ -142,7 +144,7 @@ func TestRevealNeedsTheSecret(t *testing.T) {
 	if err := reveal(t, client, base, wrong, nonce); err == nil {
 		t.Fatal("a reveal with a wrong secret was taken")
 	}
-	if s := receiver.Transfers.Get(reply.ID).Status(); s != transfer.Pairing {
+	if s := receiver.Session.Transfers.Get(reply.ID).Status(); s != transfer.Pairing {
 		t.Fatalf("status %s", s)
 	}
 }
@@ -158,8 +160,8 @@ func TestRevealFromAnotherLoka(t *testing.T) {
 	if err := reveal(t, lokaClient(openTrust(t)), base, reply, nonce); err != nil {
 		t.Fatal(err)
 	}
-	got := receiver.Transfers.Get(reply.ID).View().Code
-	want := trust.Code(sender.Fingerprint(), receiver.Trust.Fingerprint(), nonce, reply.Nonce)
+	got := receiver.Session.Transfers.Get(reply.ID).View().Code
+	want := trust.Code(sender.Fingerprint(), receiver.Session.Trust.Fingerprint(), nonce, reply.Nonce)
 	if got != want {
 		t.Fatalf("code %q, want the offering Loka's %q", got, want)
 	}
@@ -168,18 +170,18 @@ func TestRevealFromAnotherLoka(t *testing.T) {
 // TestRevealAfterTimeout reveals after the pairing time ran out and
 // checks the offer stays failed.
 func TestRevealAfterTimeout(t *testing.T) {
-	defer func(d time.Duration) { pairingTimeout = d }(pairingTimeout)
-	pairingTimeout = 50 * time.Millisecond
-	receiver, base := startServer(t)
+	receiver := newTestServer(t, "receiver")
+	receiver.Session.PairingTimeout = 50 * time.Millisecond
+	base := serve(t, receiver, nil)
 	client := lokaClient(openTrust(t))
 	nonce := trust.Nonce()
 	reply := offerFrom(t, client, base, nonce)
-	in := receiver.Transfers.Get(reply.ID)
+	in := receiver.Session.Transfers.Get(reply.ID)
 	waitFor(t, "the offer to expire", func() bool { return in.Status() == transfer.Failed })
 	if err := reveal(t, client, base, reply, nonce); err == nil {
 		t.Error("a late reveal was taken")
 	}
-	if v := in.View(); v.Status != transfer.Failed || v.Code != "" || receiver.Accept(in, t.TempDir()) {
+	if v := in.View(); v.Status != transfer.Failed || v.Code != "" || receiver.Session.Accept(in, t.TempDir()) {
 		t.Fatalf("offer %+v", v)
 	}
 }
@@ -211,14 +213,14 @@ func TestMiddlePosesAsBrowser(t *testing.T) {
 
 	out := sendFrom(t, openTrust(t), []string{oneFile(t)}, "127.0.0.1", ln.Addr().(*net.TCPAddr).Port)
 	waitFor(t, "the sender to end or the receiver to show an offer", func() bool {
-		return out.Status().Final() || len(receiver.Transfers.All()) > 0
+		return out.Status().Final() || len(receiver.Session.Transfers.All()) > 0
 	})
-	if n := len(receiver.Transfers.All()); n != 0 {
+	if n := len(receiver.Session.Transfers.All()); n != 0 {
 		out.Stop()
 		t.Fatalf("the receiver shows %d offers from the device in the middle", n)
 	}
 	// Only the missing receive token should stop it, not some other failure.
-	if v := out.View(); v.Status != transfer.Failed || v.Error != errNeedsReceiveToken.Error() {
+	if v := out.View(); v.Status != transfer.Failed || v.Error != service.ErrNeedsReceiveToken.Error() {
 		t.Errorf("sender ended %s, %q; want it refused for lacking the receive token", v.Status, v.Error)
 	}
 }

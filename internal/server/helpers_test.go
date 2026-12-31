@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/repository"
+	"github.com/sprytnyk/loka/internal/service"
 	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/trust"
 )
@@ -21,19 +23,29 @@ import (
 // openTrust makes a device identity for a test.
 func openTrust(t *testing.T) *trust.Store {
 	t.Helper()
-	store, err := trust.Open(t.TempDir())
+	store, err := repository.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return store
 }
 
+func sendFiles(t *testing.T, store *trust.Store, from string, paths []string, target network.Peer) *transfer.Transfer {
+	t.Helper()
+	payload, err := service.Prepare(paths, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := payload.Transfer(target.Host)
+	go func() { out.Finish(service.SendTo(out, payload.Entries, store, from, target)) }()
+	return out
+}
+
 // startServer runs a server on a loopback port, as Loka does, and returns
 // it with its plain HTTP URL.
 func startServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	s := New("receiver", "test")
-	s.Trust = openTrust(t)
+	s := newTestServer(t, "receiver")
 	return s, serve(t, s, nil)
 }
 
@@ -51,7 +63,7 @@ func serve(t *testing.T, s *Server, wrap func(http.Handler) http.Handler) string
 		go func() { served <- s.Serve(ctx, ln) }()
 	} else {
 		srv := &http.Server{Handler: wrap(s.Handler())}
-		plain, secure := network.Split(ln, s.Trust.ServerConfig())
+		plain, secure := network.Split(ln, s.Session.Trust.ServerConfig())
 		go srv.Serve(plain)
 		go func() { served <- srv.Serve(secure) }()
 		context.AfterFunc(ctx, func() { srv.Close() })
@@ -67,7 +79,7 @@ func serve(t *testing.T, s *Server, wrap func(http.Handler) http.Handler) string
 func rememberedClient(t *testing.T, receiver *Server, name string) *http.Client {
 	t.Helper()
 	store := openTrust(t)
-	if err := receiver.Trust.Remember(trust.Device{ID: store.ID, Name: name, Fingerprint: store.Fingerprint()}); err != nil {
+	if err := receiver.Session.Trust.Remember(trust.Device{ID: store.ID, Name: name, Fingerprint: store.Fingerprint()}); err != nil {
 		t.Fatal(err)
 	}
 	return lokaClient(store)
@@ -76,7 +88,7 @@ func rememberedClient(t *testing.T, receiver *Server, name string) *http.Client 
 // browser is an HTTP client that trusts s's certificate authority, as a
 // phone that installed it does. It shows no certificate of its own.
 func browser(s *Server) *http.Client {
-	ca, _ := x509.ParseCertificate(s.Trust.CA())
+	ca, _ := x509.ParseCertificate(s.Session.Trust.CA())
 	roots := x509.NewCertPool()
 	roots.AddCert(ca)
 	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
@@ -129,7 +141,7 @@ func waitForIncoming(t *testing.T, s *Server) *transfer.Transfer {
 	t.Helper()
 	var found *transfer.Transfer
 	waitFor(t, "an incoming offer", func() bool {
-		for _, tr := range s.Transfers.All() {
+		for _, tr := range s.Session.Transfers.All() {
 			if tr.Direction == transfer.Incoming && tr.Status() != transfer.Pairing {
 				found = tr
 				return true
@@ -145,4 +157,9 @@ func waitForEnd(t *testing.T, tr *transfer.Transfer) transfer.View {
 	t.Helper()
 	waitFor(t, "the transfer to end", func() bool { return tr.Status().Final() })
 	return tr.View()
+}
+
+func newTestServer(t *testing.T, name string) *Server {
+	t.Helper()
+	return New("test", service.NewSession(name, openTrust(t)))
 }

@@ -44,7 +44,8 @@ func receiveTar(t *testing.T, destination string, nameFor func(string) string, i
 	t.Helper()
 	data, size := makeTar(items...)
 	var done atomic.Int64
-	return Receive(context.Background(), bytes.NewReader(data), destination, size, &done, nameFor)
+	_, err := Receive(context.Background(), bytes.NewReader(data), destination, size, &done, nameFor)
+	return err
 }
 
 func identity(s string) string { return s }
@@ -73,18 +74,18 @@ func TestReceiveRefusesLinksAndWrongSizes(t *testing.T) {
 	tw.WriteHeader(&tar.Header{Name: "link", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"})
 	tw.Close()
 	var done atomic.Int64
-	if err := Receive(context.Background(), &buf, destination, 0, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), &buf, destination, 0, &done, identity); err == nil {
 		t.Error("a symbolic link was accepted")
 	}
 
 	data, size := makeTar(tarItem{"file", "abcdef"})
-	if err := Receive(context.Background(), bytes.NewReader(data), destination, size-1, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), bytes.NewReader(data), destination, size-1, &done, identity); err == nil {
 		t.Error("more data than offered was accepted")
 	}
-	if err := Receive(context.Background(), bytes.NewReader(data), destination, size+1, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), bytes.NewReader(data), destination, size+1, &done, identity); err == nil {
 		t.Error("less data than offered was accepted")
 	}
-	if err := Receive(context.Background(), bytes.NewReader(data[:515]), destination, size, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), bytes.NewReader(data[:515]), destination, size, &done, identity); err == nil {
 		t.Error("a cut-off stream was accepted")
 	}
 	if entries, _ := os.ReadDir(destination); len(entries) != 0 {
@@ -277,7 +278,7 @@ func TestReceiveStopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var done atomic.Int64
-	err := Receive(ctx, bytes.NewReader(data), destination, size, &done, identity)
+	_, err := Receive(ctx, bytes.NewReader(data), destination, size, &done, identity)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
@@ -289,12 +290,12 @@ func TestReceiveMovesNothingWhenOneItemCannotMove(t *testing.T) {
 	treetest.Write(t, destination, map[string]string{"old": "old"})
 	before := treetest.Read(t, destination)
 	// "b" is missing from staging, so it cannot move after "a" did.
-	staged := map[string]string{"a": filepath.Join(staging, "a"), "b": filepath.Join(staging, "b")}
-	if err := publish(staged, []string{"a", "b"}, destination); err == nil {
+	staged := []string{filepath.Join(staging, "a"), filepath.Join(staging, "b")}
+	if _, err := publish(staged, destination); err == nil {
 		t.Fatal("publish succeeded")
 	}
 	treetest.Same(t, treetest.Read(t, destination), before)
-	if _, err := os.Lstat(staged["a"]); err != nil {
+	if _, err := os.Lstat(staged[0]); err != nil {
 		t.Fatalf("a was not moved back: %v", err)
 	}
 }
@@ -320,7 +321,7 @@ func TestReceiveMovesNothingWhenCancelledAtTheEnd(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var done atomic.Int64
-	err := Receive(ctx, cancelAtEnd{bytes.NewReader(data), cancel}, destination, size, &done, identity)
+	_, err := Receive(ctx, cancelAtEnd{bytes.NewReader(data), cancel}, destination, size, &done, identity)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
@@ -645,7 +646,7 @@ func TestSendingTwoItemsWithTheSameLongName(t *testing.T) {
 	if err := WriteTar(context.Background(), &buf, entries, &done); err != nil {
 		t.Fatal(err)
 	}
-	if err := Receive(context.Background(), &buf, destination, size, &done, identity); err != nil {
+	if _, err := Receive(context.Background(), &buf, destination, size, &done, identity); err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []string{"1", "2"} {
@@ -674,4 +675,23 @@ func TestReceiveFailsOnANameTooLong(t *testing.T) {
 		t.Fatal("receive did not end")
 	}
 	treetest.Same(t, treetest.Read(t, destination), map[string]string{})
+}
+
+func TestReceiveReportsSavedNamesInStreamOrder(t *testing.T) {
+	destination := t.TempDir()
+	treetest.Write(t, destination, map[string]string{"z.txt": "old", "dir/": ""})
+	data, size := makeTar(tarItem{"z.txt", "new"}, tarItem{"dir/a", "a"}, tarItem{"dir/b", "b"}, tarItem{"x", "last"})
+	var done atomic.Int64
+	names, err := Receive(t.Context(), bytes.NewReader(data), destination, size, &done, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(names, []string{"z (1).txt", "dir (1)", "x"}) {
+		t.Fatalf("saved names %q", names)
+	}
+	for path, want := range map[string]string{"z.txt": "old", "z (1).txt": "new", "dir (1)/a": "a", "dir (1)/b": "b", "x": "last"} {
+		if got, err := os.ReadFile(filepath.Join(destination, path)); err != nil || string(got) != want {
+			t.Errorf("%s: got %q, %v", path, got, err)
+		}
+	}
 }

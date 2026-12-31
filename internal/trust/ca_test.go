@@ -18,32 +18,23 @@ import (
 	"time"
 )
 
-func TestAuthorityLastsAndIsPrivate(t *testing.T) {
-	dir := t.TempDir()
-	first := open(t, dir)
-	if again := open(t, dir); again.CAFingerprint() != first.CAFingerprint() {
-		t.Fatal("the authority changed between runs")
+func testIdentity(t *testing.T, template *x509.Certificate) *Store {
+	t.Helper()
+	keyPair := func(data []byte, err error) tls.Certificate {
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := tls.X509KeyPair(data, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cert
 	}
-	if other := open(t, t.TempDir()); other.CAFingerprint() == first.CAFingerprint() {
-		t.Fatal("two devices got the same authority")
-	}
-	info, err := os.Stat(filepath.Join(dir, caFile))
+	store, err := NewStore(keyPair(GenerateIdentity()), keyPair(selfSigned(template)), "ca.pem", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mode := info.Mode().Perm(); mode&0o077 != 0 && os.PathSeparator == '/' {
-		t.Fatalf("authority key readable by others: %v", mode)
-	}
-	ca, err := x509.ParseCertificate(first.CA())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ca.IsCA || !ca.MaxPathLenZero || !strings.HasPrefix(ca.Subject.CommonName, "Loka") {
-		t.Fatalf("authority %+v", ca.Subject)
-	}
-	if years := time.Until(ca.NotAfter).Hours() / 24 / 365; years < 9.9 {
-		t.Fatalf("authority lasts %.1f years", years)
-	}
+	return store
 }
 
 // pool trusts only s's authority, as a phone that installed it does.
@@ -55,7 +46,7 @@ func pool(s *Store) *x509.CertPool {
 }
 
 func TestBrowserCertificatesNameTheLocalAddress(t *testing.T) {
-	s := open(t, t.TempDir())
+	s := testIdentity(t, authority())
 	for _, addr := range []string{"192.168.1.20", "10.1.2.3", "172.20.0.5", "127.0.0.1", "::1", "fe80::1", "::ffff:192.168.1.20"} {
 		ip := netip.MustParseAddr(addr)
 		c, err := s.BrowserCertificate(ip)
@@ -73,7 +64,7 @@ func TestBrowserCertificatesNameTheLocalAddress(t *testing.T) {
 			t.Errorf("%s: made a new certificate for the same address", addr)
 		}
 	}
-	other := open(t, t.TempDir())
+	other := testIdentity(t, authority())
 	c, _ := other.BrowserCertificate(netip.MustParseAddr("192.168.1.20"))
 	if _, err := c.Leaf.Verify(x509.VerifyOptions{DNSName: "192.168.1.20", Roots: pool(s)}); err == nil {
 		t.Fatal("another device's certificate passed")
@@ -106,7 +97,7 @@ func posing(t *testing.T, s *Store) map[string]*x509.Certificate {
 }
 
 func TestAuthorityCannotPoseAsAWebSite(t *testing.T) {
-	s := open(t, t.TempDir())
+	s := testIdentity(t, authority())
 	for name, c := range posing(t, s) {
 		_, err := c.Verify(x509.VerifyOptions{DNSName: name, Roots: pool(s)})
 		if invalid, ok := errors.AsType[x509.CertificateInvalidError](err); !ok || invalid.Reason != x509.CANotAuthorizedForThisName {
@@ -121,7 +112,7 @@ func TestOpenSSLAgrees(t *testing.T) {
 	if _, err := exec.LookPath("openssl"); err != nil {
 		t.Skip("openssl is not installed")
 	}
-	s := open(t, t.TempDir())
+	s := testIdentity(t, authority())
 	dir := t.TempDir()
 	write := func(name string, der []byte) string {
 		path := filepath.Join(dir, name)
@@ -155,7 +146,7 @@ func TestOpenSSLAgrees(t *testing.T) {
 // device's certificate and must show its own; the browser gets one from
 // the authority and needs none.
 func TestLokasAndBrowsersGetTheirOwnCertificates(t *testing.T) {
-	server, client := open(t, t.TempDir()), open(t, t.TempDir())
+	server, client := testIdentity(t, authority()), testIdentity(t, authority())
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +202,7 @@ func TestLokasAndBrowsersGetTheirOwnCertificates(t *testing.T) {
 // TestVouchesAgreesWithVerifying checks that Loka says a phone can trust
 // it at an address exactly when the browser certificate there verifies.
 func TestVouchesAgreesWithVerifying(t *testing.T) {
-	s := open(t, t.TempDir())
+	s := testIdentity(t, authority())
 	for _, addr := range []string{"192.168.1.20", "100.64.1.5", "100.127.255.1", "100.128.0.1", "203.0.113.5", "8.8.8.8", "fe80::1", "2001:db8::1"} {
 		ip := netip.MustParseAddr(addr)
 		c, err := s.BrowserCertificate(ip)
@@ -228,14 +219,13 @@ func TestVouchesAgreesWithVerifying(t *testing.T) {
 // TestOlderAuthorityNeedsRemaking opens an authority made before shared
 // addresses were allowed, and checks the problem says how to fix it.
 func TestOlderAuthorityNeedsRemaking(t *testing.T) {
-	dir := t.TempDir()
-	saved := localRanges
-	localRanges = slices.DeleteFunc(slices.Clone(localRanges), func(r string) bool { return r == "100.64.0.0/10" })
-	open(t, dir)
-	localRanges = saved
-	s := open(t, dir)
+	older := authority()
+	older.PermittedIPRanges = slices.DeleteFunc(older.PermittedIPRanges, func(n *net.IPNet) bool {
+		return n.String() == "100.64.0.0/10"
+	})
+	s := testIdentity(t, older)
 	err := s.AddressProblem(netip.MustParseAddr("100.64.1.5"))
-	if err == nil || !strings.Contains(err.Error(), "older") || !strings.Contains(err.Error(), filepath.Join(dir, caFile)) {
+	if err == nil || !strings.Contains(err.Error(), "older") || !strings.Contains(err.Error(), s.caPath) {
 		t.Fatalf("got %v", err)
 	}
 	if err := s.AddressProblem(netip.MustParseAddr("203.0.113.5")); err == nil || !strings.Contains(err.Error(), "isn't a local network address") {

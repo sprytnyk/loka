@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/service"
 	"github.com/sprytnyk/loka/internal/transfer"
 )
 
@@ -23,25 +24,15 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		Paths []string `json:"paths"`
 		Text  string   `json:"text"` // shared instead of paths when not empty
 	}
-	if err := readJSONUpTo(w, r, &req, maxTextRequest); err != nil {
+	if !readJSON(w, r, &req, maxTextRequest) {
+		return
+	}
+	t, err := service.Share(req.Paths, req.Text)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	var t *transfer.Transfer
-	switch {
-	case len(req.Text) > transfer.MaxText:
-		writeError(w, http.StatusBadRequest, errTextTooLong)
-		return
-	case req.Text != "":
-		t = transfer.NewTextLink(req.Text)
-	default:
-		var err error
-		if t, err = transfer.NewLink(req.Paths); err != nil {
-			writeError(w, http.StatusBadRequest, err)
-			return
-		}
-	}
-	s.Transfers.Add(t)
+	s.Session.Transfers.Add(t)
 	writeJSON(w, http.StatusOK, map[string]string{"id": t.ID, "token": t.Token})
 }
 
@@ -49,7 +40,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 // single file as itself, so browsers can resume it, and anything else as a
 // ZIP archive built while it downloads.
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
-	t := s.Transfers.Link(r.PathValue("token"))
+	t := s.Session.Transfers.Link(r.PathValue("token"))
 	if t == nil || t.Status() != transfer.Shared {
 		writeError(w, http.StatusNotFound, errors.New("This link has expired"))
 		return

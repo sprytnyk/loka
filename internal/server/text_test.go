@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/peer"
+	"github.com/sprytnyk/loka/internal/service"
 	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/trust"
 )
@@ -19,13 +22,13 @@ import (
 func phoneText(t *testing.T, receiver *Server, base, text string) error {
 	t.Helper()
 	client := browser(receiver)
-	var reply offerReply
-	o := offer{Kind: transfer.Text, Size: int64(len(text)), Token: receiver.ReceiveToken}
-	if err := call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", o, &reply); err != nil {
+	var reply peer.OfferReply
+	o := peer.Offer{Kind: transfer.Text, Size: int64(len(text)), Token: receiver.Session.ReceiveToken}
+	if err := peer.Call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", o, &reply); err != nil {
 		return err
 	}
-	var status statusReply
-	if err := call(t.Context(), client, http.MethodGet, secure(base)+"/peer/status/"+reply.ID, reply.Secret, nil, &status); err != nil {
+	var status peer.StatusReply
+	if err := peer.Call(t.Context(), client, http.MethodGet, secure(base)+"/peer/status/"+reply.ID, reply.Secret, nil, &status); err != nil {
 		return err
 	}
 	if status.Status != transfer.Accepted {
@@ -35,7 +38,7 @@ func phoneText(t *testing.T, receiver *Server, base, text string) error {
 		_, err := io.WriteString(w, text)
 		return err
 	}
-	return upload(t.Context(), client, secure(base)+"/peer/upload/"+reply.ID, reply.Secret, write)
+	return peer.Upload(t.Context(), client, secure(base)+"/peer/upload/"+reply.ID, reply.Secret, write)
 }
 
 // readTextOf reads received text through the page API, and returns the
@@ -53,7 +56,7 @@ func sendText(t *testing.T, store *trust.Store, base, text string) *transfer.Tra
 	t.Helper()
 	host, port := hostPort(t, base)
 	out := transfer.NewText(transfer.Outgoing, host, text, transfer.Pairing)
-	go func() { out.Finish(SendTo(out, nil, store, "laptop", host, port, "")) }()
+	go func() { out.Finish(service.SendTo(out, nil, store, "laptop", network.Peer{Host: host, Port: port})) }()
 	return out
 }
 
@@ -72,7 +75,7 @@ func TestPhoneSendsText(t *testing.T) {
 	if err := phoneText(t, receiver, base, text); err != nil {
 		t.Fatal(err)
 	}
-	in := receiver.Transfers.All()[0]
+	in := receiver.Session.Transfers.All()[0]
 	if v := in.View(); v.Status != transfer.Complete || !v.Unread || v.Kind != transfer.Text || v.Preview != "" {
 		t.Fatalf("received text shows %+v", v)
 	}
@@ -96,8 +99,8 @@ func TestPhoneSendsText(t *testing.T) {
 func TestTextFromRememberedLokaNeedsNoAnswer(t *testing.T) {
 	receiver, base := startServer(t)
 	store := openTrust(t)
-	rememberTextPeer(t, receiver.Trust, store, "laptop")
-	rememberTextPeer(t, store, receiver.Trust, "receiver")
+	rememberTextPeer(t, receiver.Session.Trust, store, "laptop")
+	rememberTextPeer(t, store, receiver.Session.Trust, "receiver")
 	out := sendText(t, store, base, "hello")
 	if v := waitForEnd(t, out); v.Status != transfer.Complete {
 		t.Fatalf("sender ended %+v", v)
@@ -117,9 +120,9 @@ func TestTextWithOneSidedTrustWaitsForAccept(t *testing.T) {
 			receiver, base := startServer(t)
 			sender := openTrust(t)
 			if side == "sender" {
-				rememberTextPeer(t, sender, receiver.Trust, "receiver")
+				rememberTextPeer(t, sender, receiver.Session.Trust, "receiver")
 			} else {
-				rememberTextPeer(t, receiver.Trust, sender, "laptop")
+				rememberTextPeer(t, receiver.Session.Trust, sender, "laptop")
 			}
 			out := sendText(t, sender, base, "hello")
 			t.Cleanup(out.Stop)
@@ -179,7 +182,7 @@ func TestTextBetweenPages(t *testing.T) {
 	if code := api(t, sender, senderURL, "/api/send", map[string]any{"text": "from the page", "host": host, "port": port}, &sent); code != http.StatusOK {
 		t.Fatalf("send answered %d", code)
 	}
-	out := sender.Transfers.Get(sent.ID)
+	out := sender.Session.Transfers.Get(sent.ID)
 	if v := out.View(); v.Kind != transfer.Text || v.Preview != "from the page" {
 		t.Fatalf("the sender shows %+v", v)
 	}
@@ -214,7 +217,7 @@ func TestTextLink(t *testing.T) {
 		t.Fatalf("the link serves %q as %q", body, resp.Header.Get("Content-Type"))
 	}
 	api(t, s, base, "/api/cancel", map[string]string{"id": shared.ID}, nil)
-	if s.Transfers.Get(shared.ID).Text() != "" {
+	if s.Session.Transfers.Get(shared.ID).Text() != "" {
 		t.Fatal("a stopped link keeps its text in memory")
 	}
 	resp, err = browser(s).Get(secure(base) + "/download/" + shared.Token)
@@ -241,12 +244,12 @@ func (r cancelAtEOF) Read(p []byte) (int, error) {
 }
 
 func TestCancelTextAtEndOfUpload(t *testing.T) {
-	in := transfer.New(transfer.Incoming, "phone", nil, 5, transfer.Receiving)
+	in := transfer.New(transfer.Incoming, "phone", nil, 5, transfer.Accepted)
 	in.Kind = transfer.Text
 	body := cancelAtEOF{Reader: strings.NewReader("hello"), cancel: in.Stop}
 	req := httptest.NewRequest(http.MethodPost, "/peer/upload/test", body)
 	resp := httptest.NewRecorder()
-	receiveText(resp, req, in)
+	newTestServer(t, "receiver").peerUpload(resp, req, in)
 	if v := in.View(); resp.Code != http.StatusConflict || v.Status != transfer.Cancelled || v.Unread || in.Text() != "" {
 		t.Fatalf("cancelled text answered %d and shows %+v", resp.Code, v)
 	}
@@ -260,7 +263,7 @@ func TestTextLimits(t *testing.T) {
 	for _, path := range []string{"/api/send", "/api/share"} {
 		var reply struct{ Error string }
 		api(t, s, base, path, map[string]any{"text": long, "host": "192.0.2.10"}, &reply)
-		if reply.Error != errTextTooLong.Error() {
+		if reply.Error != service.ErrTextTooLong.Error() {
 			t.Errorf("%s answered %q", path, reply.Error)
 		}
 	}
@@ -269,20 +272,20 @@ func TestTextLimits(t *testing.T) {
 		t.Fatalf("sharing text at the limit answered %d", code)
 	}
 	api(t, s, base, "/api/cancel", map[string]string{"id": full.ID}, nil)
-	s.Transfers = transfer.Registry{}
-	for _, o := range []offer{
+	s.Session.Transfers.ClearEnded()
+	for _, o := range []peer.Offer{
 		{Kind: transfer.Text, Size: transfer.MaxText + 1},
 		{Kind: transfer.Text, Size: 0},
 		{Kind: transfer.Text, Size: 1, Items: []string{"f"}},
 		{Kind: "video", Size: 1, Items: []string{"f"}},
 	} {
-		o.Token = s.ReceiveToken
-		err := call(t.Context(), browser(s), http.MethodPost, secure(base)+"/peer/offer", "", o, nil)
+		o.Token = s.Session.ReceiveToken
+		err := peer.Call(t.Context(), browser(s), http.MethodPost, secure(base)+"/peer/offer", "", o, nil)
 		if err == nil {
 			t.Errorf("offer %+v was taken", o)
 		}
 	}
-	if n := len(s.Transfers.All()); n != 0 {
+	if n := len(s.Session.Transfers.All()); n != 0 {
 		t.Fatalf("the receiver keeps %d transfers", n)
 	}
 }
@@ -292,9 +295,9 @@ func TestTextMustMatchItsOffer(t *testing.T) {
 	receiver, base := startServer(t)
 	client := browser(receiver)
 	for _, body := range []string{"longer than offered", "\xff\xfe"} {
-		var reply offerReply
-		o := offer{Kind: transfer.Text, Size: 2, Token: receiver.ReceiveToken}
-		if err := call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", o, &reply); err != nil {
+		var reply peer.OfferReply
+		o := peer.Offer{Kind: transfer.Text, Size: 2, Token: receiver.Session.ReceiveToken}
+		if err := peer.Call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", o, &reply); err != nil {
 			t.Fatal(err)
 		}
 		req, _ := http.NewRequest(http.MethodPost, secure(base)+"/peer/upload/"+reply.ID, bytes.NewReader([]byte(body)))
@@ -304,7 +307,7 @@ func TestTextMustMatchItsOffer(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		in := receiver.Transfers.Get(reply.ID)
+		in := receiver.Session.Transfers.Get(reply.ID)
 		if v := in.View(); resp.StatusCode != http.StatusBadRequest || v.Status != transfer.Failed || v.Unread {
 			t.Errorf("%q answered %d and shows %+v", body, resp.StatusCode, v)
 		}
@@ -320,10 +323,10 @@ func TestUnreadTextTakesAnOfferPlace(t *testing.T) {
 			t.Fatalf("text %d: %v", i, err)
 		}
 	}
-	if err := phoneText(t, receiver, base, "spam"); err == nil || err.Error() != errTooManyOffers.Error() {
+	if err := phoneText(t, receiver, base, "spam"); err == nil || err.Error() != service.ErrTooManyOffers.Error() {
 		t.Fatalf("text past the limit answered %v", err)
 	}
-	first := receiver.Transfers.All()[0]
+	first := receiver.Session.Transfers.All()[0]
 	api(t, receiver, base, "/api/dismiss", map[string]string{"id": first.ID}, nil)
 	if err := phoneText(t, receiver, base, "after reading one"); err != nil {
 		t.Fatalf("text after reading one: %v", err)
@@ -333,19 +336,18 @@ func TestUnreadTextTakesAnOfferPlace(t *testing.T) {
 // TestOldReceiverRefusesText checks the sender explains what a Loka from
 // before text answers.
 func TestOldReceiverRefusesText(t *testing.T) {
-	receiver := New("receiver", "test")
-	receiver.Trust = openTrust(t)
+	receiver := newTestServer(t, "receiver")
 	base := serve(t, receiver, func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/peer/offer" {
-				writeError(w, http.StatusBadRequest, errInvalidOffer)
+				writeError(w, http.StatusBadRequest, peer.ErrInvalidOffer)
 				return
 			}
 			h.ServeHTTP(w, r)
 		})
 	})
 	out := sendText(t, openTrust(t), base, "hello")
-	if v := waitForEnd(t, out); v.Status != transfer.Failed || v.Error != errOldReceiver.Error() {
+	if v := waitForEnd(t, out); v.Status != transfer.Failed || v.Error != service.ErrOldReceiver.Error() {
 		t.Fatalf("sender ended %+v", v)
 	}
 }

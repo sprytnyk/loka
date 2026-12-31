@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/service"
 	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/treetest"
 )
@@ -102,7 +104,7 @@ func TestDroppedConnectionEndsBothSides(t *testing.T) {
 	out := sendFrom(t, openTrust(t), []string{filepath.Join(source, "dir")}, cutHost, cutPort)
 	in := waitForIncomingStatus(t, receiver, transfer.Waiting)
 	destination := t.TempDir()
-	if !receiver.Accept(in, destination) {
+	if !receiver.Session.Accept(in, destination) {
 		t.Fatal("couldn't accept")
 	}
 
@@ -125,17 +127,25 @@ func TestDroppedConnectionEndsBothSides(t *testing.T) {
 // sent, with nothing to tell either side, and checks both give up once no
 // bytes move.
 func TestSilentConnectionEndsBothSides(t *testing.T) {
-	defer func(d time.Duration) { transfer.StallTimeout = d }(transfer.StallTimeout)
-	transfer.StallTimeout = 300 * time.Millisecond
 	receiver, host, port, _ := startRecorded(t)
 	cutHost, cutPort := cutAfter(t, net.JoinHostPort(host, strconv.Itoa(port)), 256<<10, true)
 	source := t.TempDir()
 	// Bigger than what the connection's buffers hold, so the sender stalls.
 	treetest.Write(t, source, map[string]string{"file": strings.Repeat("x", 64<<20)})
-	out := sendFrom(t, openTrust(t), []string{filepath.Join(source, "file")}, cutHost, cutPort)
+	payload, err := service.Prepare([]string{filepath.Join(source, "file")}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := payload.Transfer(cutHost)
+	out.StallTimeout = 300 * time.Millisecond
+	sender := openTrust(t)
+	go func() {
+		out.Finish(service.SendTo(out, payload.Entries, sender, "laptop", network.Peer{Host: cutHost, Port: cutPort}))
+	}()
 	in := waitForIncomingStatus(t, receiver, transfer.Waiting)
+	in.StallTimeout = out.StallTimeout
 	destination := t.TempDir()
-	if !receiver.Accept(in, destination) {
+	if !receiver.Session.Accept(in, destination) {
 		t.Fatal("couldn't accept")
 	}
 

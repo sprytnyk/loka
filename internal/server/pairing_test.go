@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/peer"
+	"github.com/sprytnyk/loka/internal/service"
 	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/treetest"
 	"github.com/sprytnyk/loka/internal/trust"
@@ -23,22 +25,31 @@ func lokaClient(store *trust.Store) *http.Client {
 	return &http.Client{Transport: &http.Transport{TLSClientConfig: config}}
 }
 
-// offerFrom offers a file from a Loka that commits to nonce.
-func offerFrom(t *testing.T, client *http.Client, base, nonce string) offerReply {
+// tryOffer offers a file from a Loka that commits to nonce, and returns
+// the reply or why it was refused.
+func tryOffer(t *testing.T, client *http.Client, base, nonce string) (peer.OfferReply, error) {
 	t.Helper()
-	var reply offerReply
-	o := offer{Name: "laptop", Items: []string{"f"}, Size: 1, Commitment: trust.Commit(nonce)}
-	if err := call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", o, &reply); err != nil {
+	var reply peer.OfferReply
+	o := peer.Offer{Name: "laptop", Items: []string{"f"}, Size: 1, Commitment: trust.Commit(nonce)}
+	err := peer.Call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", o, &reply)
+	return reply, err
+}
+
+// offerFrom offers a file from a Loka that commits to nonce.
+func offerFrom(t *testing.T, client *http.Client, base, nonce string) peer.OfferReply {
+	t.Helper()
+	reply, err := tryOffer(t, client, base, nonce)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return reply
 }
 
 // reveal reveals nonce for the offer in reply.
-func reveal(t *testing.T, client *http.Client, base string, reply offerReply, nonce string) error {
+func reveal(t *testing.T, client *http.Client, base string, reply peer.OfferReply, nonce string) error {
 	t.Helper()
 	body := map[string]string{"nonce": nonce}
-	return call(t.Context(), client, http.MethodPost, secure(base)+"/peer/reveal/"+reply.ID, reply.Secret, body, nil)
+	return peer.Call(t.Context(), client, http.MethodPost, secure(base)+"/peer/reveal/"+reply.ID, reply.Secret, body, nil)
 }
 
 func oneFile(t *testing.T) string {
@@ -58,7 +69,7 @@ func TestBothSidesShowTheSameCode(t *testing.T) {
 	if !regexp.MustCompile(`^\d{3} \d{3}$`).MatchString(want) || got != want {
 		t.Fatalf("sender shows %q, receiver %q", got, want)
 	}
-	receiver.Accept(in, t.TempDir())
+	receiver.Session.Accept(in, t.TempDir())
 	if v := waitForEnd(t, out); v.Status != transfer.Complete {
 		t.Fatalf("sender ended %+v", v)
 	}
@@ -95,11 +106,11 @@ func TestRevealMustMatchTheOffer(t *testing.T) {
 	receiver, base := startServer(t)
 	client := lokaClient(openTrust(t))
 	reply := offerFrom(t, client, base, trust.Nonce())
-	in := receiver.Transfers.Get(reply.ID)
-	if in.Status() != transfer.Pairing || receiver.Accept(in, t.TempDir()) {
+	in := receiver.Session.Transfers.Get(reply.ID)
+	if in.Status() != transfer.Pairing || receiver.Session.Accept(in, t.TempDir()) {
 		t.Fatalf("an offer without a code could be accepted: %+v", in.View())
 	}
-	if err := reveal(t, client, base, reply, trust.Nonce()); err == nil || err.Error() != errCodeMismatch.Error() {
+	if err := reveal(t, client, base, reply, trust.Nonce()); err == nil || err.Error() != service.ErrCodeMismatch.Error() {
 		t.Fatalf("reveal answered %v", err)
 	}
 	if v := in.View(); v.Status != transfer.Failed || v.Code != "" {
@@ -114,8 +125,8 @@ func TestDeclineWhilePairing(t *testing.T) {
 	client := lokaClient(openTrust(t))
 	nonce := trust.Nonce()
 	reply := offerFrom(t, client, base, nonce)
-	receiver.Transfers.Get(reply.ID).Stop()
-	if err := reveal(t, client, base, reply, nonce); err == nil || err.Error() != errDeclined.Error() {
+	receiver.Session.Transfers.Get(reply.ID).Stop()
+	if err := reveal(t, client, base, reply, nonce); err == nil || err.Error() != peer.ErrDeclined.Error() {
 		t.Fatalf("reveal answered %v", err)
 	}
 }

@@ -23,13 +23,12 @@ const firstByteTimeout = 10 * time.Second
 // ones, ones in another request, and idle ones. Past it, the oldest is
 // closed, so connections that send nothing can't use up the file handles
 // a transfer needs. A device sends its request at once, so under a flood
-// the oldest are the silent ones. A variable so tests can lower it.
-var maxUnproven = 128
+// the oldest are the silent ones.
+const maxUnproven = 128
 
 // fromThisDevice reports whether a connection comes from this device,
-// which never counts against maxUnproven. A variable so tests on loopback
-// can count their connections.
-var fromThisDevice = func(c net.Conn) bool {
+// which never counts against maxUnproven.
+func fromThisDevice(c net.Conn) bool {
 	a, ok := c.RemoteAddr().(*net.TCPAddr)
 	return ok && a.IP.IsLoopback()
 }
@@ -38,7 +37,11 @@ var fromThisDevice = func(c net.Conn) bool {
 // the first byte of each connection to tell them apart. Closing either
 // listener closes ln and both.
 func Split(ln net.Listener, config *tls.Config) (plain, secure net.Listener) {
-	s := &splitter{ln: ln, closed: make(chan struct{})}
+	return split(ln, config, maxUnproven, fromThisDevice)
+}
+
+func split(ln net.Listener, config *tls.Config, limit int, local func(net.Conn) bool) (plain, secure net.Listener) {
+	s := &splitter{ln: ln, closed: make(chan struct{}), limit: limit, local: local}
 	p := &half{s: s, conns: make(chan net.Conn)}
 	t := &half{s: s, conns: make(chan net.Conn)}
 	go s.accept(p, t, config)
@@ -47,6 +50,8 @@ func Split(ln net.Listener, config *tls.Config) (plain, secure net.Listener) {
 
 type splitter struct {
 	ln        net.Listener
+	limit     int
+	local     func(net.Conn) bool
 	closeOnce sync.Once
 	closed    chan struct{}
 	err       error // why accepting stopped, set before closed is closed
@@ -68,7 +73,7 @@ func (s *splitter) track(c *tracked) {
 		return
 	}
 	c.el = s.unproven.PushBack(c)
-	if s.unproven.Len() > maxUnproven {
+	if s.unproven.Len() > s.limit {
 		oldest := s.unproven.Remove(s.unproven.Front()).(*tracked)
 		oldest.el = nil
 		oldest.Conn.Close()
@@ -115,7 +120,7 @@ func (s *splitter) accept(plain, secure *half, config *tls.Config) {
 			return
 		}
 		wait = 0
-		conn := &tracked{Conn: raw, s: s, local: fromThisDevice(raw)}
+		conn := &tracked{Conn: raw, s: s, local: s.local(raw)}
 		s.track(conn)
 		go s.route(conn, plain, secure, config)
 	}

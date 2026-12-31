@@ -15,14 +15,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
+	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/peer"
+	"github.com/sprytnyk/loka/internal/repository"
 	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/treetest"
 )
-
-// Tests should not wait a second between polls.
-func init() { pollEvery = 20 * time.Millisecond }
 
 // hostPort splits a test server URL for /api/send.
 func hostPort(t *testing.T, raw string) (string, int) {
@@ -39,13 +38,7 @@ func hostPort(t *testing.T, raw string) (string, int) {
 // device from, and returns the outgoing transfer.
 func startSending(t *testing.T, from string, paths []string, host string, port int) *transfer.Transfer {
 	t.Helper()
-	entries, items, size, err := transfer.Collect(paths)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := transfer.New(transfer.Outgoing, host, items, size, transfer.Pairing)
-	go func() { out.Finish(SendTo(out, entries, openTrust(t), from, host, port, "")) }()
-	return out
+	return sendFiles(t, openTrust(t), from, paths, network.Peer{Host: host, Port: port})
 }
 
 // TestSendBetweenTwoServers sends a nested directory and a file from one real
@@ -88,7 +81,7 @@ func TestSendBetweenTwoServers(t *testing.T) {
 		t.Fatalf("accept answered %d", code)
 	}
 
-	out := sender.Transfers.Get(sent.ID)
+	out := sender.Session.Transfers.Get(sent.ID)
 	if v := waitForEnd(t, out); v.Status != transfer.Complete || v.Progress != 100 {
 		t.Fatalf("sender ended %+v", v)
 	}
@@ -129,14 +122,14 @@ func TestSeveralIncomingAtOnce(t *testing.T) {
 	// An offer from a Loka can be accepted only once pairing is done.
 	waitFor(t, "both offers", func() bool {
 		waiting := 0
-		for _, in := range receiver.Transfers.All() {
+		for _, in := range receiver.Session.Transfers.All() {
 			if in.Status() == transfer.Waiting {
 				waiting++
 			}
 		}
 		return waiting == 2
 	})
-	for _, in := range receiver.Transfers.All() {
+	for _, in := range receiver.Session.Transfers.All() {
 		api(t, receiver, receiverURL, "/api/accept", map[string]string{"id": in.ID, "destination": destination}, nil)
 	}
 	for _, out := range outs {
@@ -193,8 +186,7 @@ func TestSenderCancelEndsBothSides(t *testing.T) {
 // as a dropped connection would, and checks that the receiver stops
 // waiting instead of showing the offer forever.
 func TestSenderFailureEndsTheOffer(t *testing.T) {
-	receiver := New("receiver", "test")
-	receiver.Trust = openTrust(t)
+	receiver := newTestServer(t, "receiver")
 	var failed atomic.Bool
 	base := serve(t, receiver, func(handler http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -219,15 +211,15 @@ func TestSenderFailureEndsTheOffer(t *testing.T) {
 
 func TestPeerRoutesNeedTheSecret(t *testing.T) {
 	receiver, base := startServer(t)
-	var reply offerReply
+	var reply peer.OfferReply
 	client, base := browser(receiver), secure(base)
-	if err := call(t.Context(), client, http.MethodPost, base+"/peer/offer", "", offer{Name: "x", Items: []string{"f"}, Size: 1, Token: receiver.ReceiveToken}, &reply); err != nil {
+	if err := peer.Call(t.Context(), client, http.MethodPost, base+"/peer/offer", "", peer.Offer{Name: "x", Items: []string{"f"}, Size: 1, Token: receiver.Session.ReceiveToken}, &reply); err != nil {
 		t.Fatal(err)
 	}
-	if err := call(t.Context(), client, http.MethodPost, base+"/peer/cancel/"+reply.ID, "wrong", nil, nil); err == nil {
+	if err := peer.Call(t.Context(), client, http.MethodPost, base+"/peer/cancel/"+reply.ID, "wrong", nil, nil); err == nil {
 		t.Fatal("cancel worked without the secret")
 	}
-	if got := receiver.Transfers.Get(reply.ID).Status(); got != transfer.Waiting {
+	if got := receiver.Session.Transfers.Get(reply.ID).Status(); got != transfer.Waiting {
 		t.Fatalf("status %q", got)
 	}
 }
@@ -237,11 +229,11 @@ func TestDestinationKeepsSpaces(t *testing.T) {
 	if err := os.Mkdir(spaced, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := ExistingDir(spaced); err != nil || got != spaced {
+	if got, err := repository.ExistingDir(spaced); err != nil || got != spaced {
 		t.Fatalf("got %q %v", got, err)
 	}
 	for _, bad := range []string{"", "  ", spaced + "x"} {
-		if _, err := ExistingDir(bad); err == nil {
+		if _, err := repository.ExistingDir(bad); err == nil {
 			t.Fatalf("accepted %q", bad)
 		}
 	}
@@ -256,19 +248,19 @@ func TestDestinationThroughSymlink(t *testing.T) {
 	if err := os.Symlink(root+"/archive/photos", root+"/work/link"); err != nil {
 		t.Fatal(err)
 	}
-	if dir, err := ExistingDir(root + "/work/link/.."); err == nil {
+	if dir, err := repository.ExistingDir(root + "/work/link/.."); err == nil {
 		t.Errorf("accepted the wrong destination %s", dir)
 	}
 }
 
 func TestOffersMustNameItemsAndASize(t *testing.T) {
 	receiver, receiverURL := startServer(t)
-	for _, o := range []offer{{Name: "x", Size: 1, Token: receiver.ReceiveToken}, {Name: "x", Items: []string{"f"}, Size: -1, Token: receiver.ReceiveToken}} {
-		if err := call(t.Context(), browser(receiver), http.MethodPost, secure(receiverURL)+"/peer/offer", "", o, nil); err == nil {
+	for _, o := range []peer.Offer{{Name: "x", Size: 1, Token: receiver.Session.ReceiveToken}, {Name: "x", Items: []string{"f"}, Size: -1, Token: receiver.Session.ReceiveToken}} {
+		if err := peer.Call(t.Context(), browser(receiver), http.MethodPost, secure(receiverURL)+"/peer/offer", "", o, nil); err == nil {
 			t.Errorf("accepted %+v", o)
 		}
 	}
-	if n := len(receiver.Transfers.All()); n != 0 {
+	if n := len(receiver.Session.Transfers.All()); n != 0 {
 		t.Fatalf("%d offers shown", n)
 	}
 }
@@ -347,8 +339,7 @@ func TestReceiverCancelDuringUpload(t *testing.T) {
 }
 
 func TestShutdownDuringUpload(t *testing.T) {
-	s := New("receiver", "test")
-	s.Trust = openTrust(t)
+	s := newTestServer(t, "receiver")
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -381,9 +372,9 @@ func stalledUpload(t *testing.T, receiver *Server, base, destination string) (*t
 	}
 	data := stream.Bytes()
 
-	var reply offerReply
+	var reply peer.OfferReply
 	client := browser(receiver)
-	if err := call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", offer{Name: "s", Items: []string{"file"}, Size: size, Token: receiver.ReceiveToken}, &reply); err != nil {
+	if err := peer.Call(t.Context(), client, http.MethodPost, secure(base)+"/peer/offer", "", peer.Offer{Name: "s", Items: []string{"file"}, Size: size, Token: receiver.Session.ReceiveToken}, &reply); err != nil {
 		t.Fatal(err)
 	}
 	api(t, receiver, base, "/api/accept", map[string]string{"id": reply.ID, "destination": destination}, nil)
@@ -396,13 +387,13 @@ func stalledUpload(t *testing.T, receiver *Server, base, destination string) (*t
 	go func() {
 		resp, err := client.Do(req)
 		if err == nil {
-			err = replyError(resp)
+			err = peer.ReplyError(resp)
 			resp.Body.Close()
 		}
 		answer <- err
 	}()
 
-	in := receiver.Transfers.Get(reply.ID)
+	in := receiver.Session.Transfers.Get(reply.ID)
 	waitFor(t, "bytes to arrive", func() bool { return in.Done.Load() > 0 })
 	return in, pw, answer
 }

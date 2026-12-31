@@ -1064,7 +1064,7 @@ $('accept-incoming').onclick = e => incomingAction(e.target, async () => {
   if (!destination.trim()) throw Error(t('chooseDestination'));
   await api('/api/accept', {id: incoming.id, destination});
 });
-$('decline-incoming').onclick = e => incomingAction(e.target, () => api('/api/cancel', {id: incoming.id}));
+$('decline-incoming').onclick = e => incomingAction(e.target, () => api('/api/decline', {id: incoming.id}));
 
 // Showing the state
 

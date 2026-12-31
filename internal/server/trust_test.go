@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/sprytnyk/loka/internal/network"
+	"github.com/sprytnyk/loka/internal/peer"
 	"github.com/sprytnyk/loka/internal/transfer"
 	"github.com/sprytnyk/loka/internal/treetest"
 	"github.com/sprytnyk/loka/internal/trust"
@@ -54,8 +56,7 @@ func (c *recordedConn) Read(b []byte) (int, error) {
 // startRecorded runs a receiver as Loka does and records what reaches it.
 func startRecorded(t *testing.T) (*Server, string, int, *recorder) {
 	t.Helper()
-	s := New("receiver", "test")
-	s.Trust = openTrust(t)
+	s := newTestServer(t, "receiver")
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -75,20 +76,7 @@ func startRecorded(t *testing.T) (*Server, string, int, *recorder) {
 // for an address typed in.
 func sendFrom(t *testing.T, store *trust.Store, paths []string, host string, port int) *transfer.Transfer {
 	t.Helper()
-	return sendPicked(t, store, paths, host, port, "")
-}
-
-// sendPicked sends paths as /api/send does for the device with this ID,
-// picked from the list.
-func sendPicked(t *testing.T, store *trust.Store, paths []string, host string, port int, id string) *transfer.Transfer {
-	t.Helper()
-	entries, items, size, err := transfer.Collect(paths)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := transfer.New(transfer.Outgoing, host, items, size, transfer.Pairing)
-	go func() { out.Finish(SendTo(out, entries, store, "laptop", host, port, id)) }()
-	return out
+	return sendFiles(t, store, "laptop", paths, network.Peer{Host: host, Port: port})
 }
 
 // TestTransfersBetweenLokasAreEncrypted sends a file twice between two
@@ -110,7 +98,7 @@ func TestTransfersBetweenLokasAreEncrypted(t *testing.T) {
 		if v := in.View(); v.NewDevice != wantNew || v.Browser || v.Name != "laptop" {
 			t.Fatalf("round %d: offer %+v, want new %v", round, v, wantNew)
 		}
-		receiver.Accept(in, destination)
+		receiver.Session.Accept(in, destination)
 		if v := waitForEnd(t, out); v.Status != transfer.Complete || v.NewDevice != wantNew {
 			t.Fatalf("round %d: sender ended %+v, want new %v", round, v, wantNew)
 		}
@@ -128,7 +116,7 @@ func TestTransfersBetweenLokasAreEncrypted(t *testing.T) {
 	if !bytes.Equal(got, secret) {
 		t.Fatal("the received file differs")
 	}
-	if standing, _, _ := sender.Check(receiver.Trust.ID, receiver.Trust.Fingerprint()); standing != trust.Known {
+	if standing, _, _ := sender.Check(receiver.Session.Trust.ID, receiver.Session.Trust.Fingerprint()); standing != trust.Known {
 		t.Fatalf("sender's view of the receiver: %v", standing)
 	}
 }
@@ -138,7 +126,7 @@ func waitForIncomingStatus(t *testing.T, s *Server, status transfer.Status) *tra
 	t.Helper()
 	var found *transfer.Transfer
 	waitFor(t, "an incoming transfer "+string(status), func() bool {
-		for _, tr := range s.Transfers.All() {
+		for _, tr := range s.Session.Transfers.All() {
 			if tr.Direction == transfer.Incoming && tr.Status() == status {
 				found = tr
 			}
@@ -155,7 +143,7 @@ func waitForIncomingStatus(t *testing.T, s *Server, status transfer.Status) *tra
 func TestReceiverRefusesASenderWithANewCertificate(t *testing.T) {
 	receiver, host, port, _ := startRecorded(t)
 	sender := openTrust(t)
-	receiver.Trust.Remember(trust.Device{ID: sender.ID, Name: "old laptop", Fingerprint: "an older certificate"})
+	receiver.Session.Trust.Remember(trust.Device{ID: sender.ID, Name: "old laptop", Fingerprint: "an older certificate"})
 	file := filepath.Join(t.TempDir(), "file")
 	treetest.Write(t, filepath.Dir(file), map[string]string{"file": "abc"})
 
@@ -171,12 +159,12 @@ func TestReceiverRefusesASenderWithANewCertificate(t *testing.T) {
 		t.Fatalf("receiver shows %+v", refused)
 	}
 	waitForEnd(t, sendFrom(t, sender, []string{file}, host, port))
-	if n := len(receiver.Transfers.All()); n != 1 {
+	if n := len(receiver.Session.Transfers.All()); n != 1 {
 		t.Fatalf("receiver shows %d refusals, want 1", n)
 	}
 
 	// As loka forget does.
-	if _, err := receiver.Trust.Forget(func(d trust.Device) bool { return d.ID == sender.ID }); err != nil {
+	if _, err := receiver.Session.Trust.Forget(func(d trust.Device) bool { return d.ID == sender.ID }); err != nil {
 		t.Fatal(err)
 	}
 	sendFrom(t, sender, []string{file}, host, port)
@@ -190,7 +178,7 @@ func TestReceiverRefusesASenderWithANewCertificate(t *testing.T) {
 func TestSenderRefusesAReceiverWithANewCertificate(t *testing.T) {
 	receiver, host, port, _ := startRecorded(t)
 	sender := openTrust(t)
-	sender.Remember(trust.Device{ID: receiver.Trust.ID, Name: "desktop", Fingerprint: "an older certificate"})
+	sender.Remember(trust.Device{ID: receiver.Session.Trust.ID, Name: "desktop", Fingerprint: "an older certificate"})
 	file := filepath.Join(t.TempDir(), "file")
 	treetest.Write(t, filepath.Dir(file), map[string]string{"file": "abc"})
 
@@ -198,7 +186,7 @@ func TestSenderRefusesAReceiverWithANewCertificate(t *testing.T) {
 	if v.Status != transfer.Failed || !strings.HasPrefix(v.Error, "desktop showed a different certificate") {
 		t.Fatalf("sender ended %+v", v)
 	}
-	if len(receiver.Transfers.All()) != 0 {
+	if len(receiver.Session.Transfers.All()) != 0 {
 		t.Fatal("the receiver got an offer")
 	}
 }
@@ -214,11 +202,12 @@ func TestSenderRefusesAnotherDeviceThanPicked(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	treetest.Write(t, filepath.Dir(file), map[string]string{"file": "abc"})
 
-	v := waitForEnd(t, sendPicked(t, sender, []string{file}, host, port, picked.ID))
-	if v.Status != transfer.Failed || v.Error != errNotPicked.Error() {
+	target := network.Peer{Host: host, Port: port, ID: picked.ID}
+	v := waitForEnd(t, sendFiles(t, sender, "laptop", []string{file}, target))
+	if v.Status != transfer.Failed || v.Error != peer.ErrNotPicked.Error() {
 		t.Fatalf("sender ended %+v", v)
 	}
-	if n := len(other.Transfers.All()); n != 0 {
+	if n := len(other.Session.Transfers.All()); n != 0 {
 		t.Fatalf("the other device got %d offers", n)
 	}
 	if devices, _ := sender.Devices(); len(devices) != 1 {
@@ -226,8 +215,9 @@ func TestSenderRefusesAnotherDeviceThanPicked(t *testing.T) {
 	}
 
 	// Picking it from the list works when it is the one answering.
-	out := sendPicked(t, sender, []string{file}, host, port, other.Trust.ID)
-	other.Accept(waitForIncomingStatus(t, other, transfer.Waiting), t.TempDir())
+	target.ID = other.Session.Trust.ID
+	out := sendFiles(t, sender, "laptop", []string{file}, target)
+	other.Session.Accept(waitForIncomingStatus(t, other, transfer.Waiting), t.TempDir())
 	if v := waitForEnd(t, out); v.Status != transfer.Complete {
 		t.Fatalf("sender ended %+v", v)
 	}
@@ -238,16 +228,16 @@ func TestSenderRefusesAnotherDeviceThanPicked(t *testing.T) {
 // name it gives, and never remembered.
 func TestBrowserOffersAreLabelled(t *testing.T) {
 	receiver, base := startServer(t)
-	var reply offerReply
-	if err := call(t.Context(), browser(receiver), http.MethodPost, secure(base)+"/peer/offer", "", offer{Name: "posing as laptop", Items: []string{"f"}, Size: 1, Token: receiver.ReceiveToken}, &reply); err != nil {
+	var reply peer.OfferReply
+	if err := peer.Call(t.Context(), browser(receiver), http.MethodPost, secure(base)+"/peer/offer", "", peer.Offer{Name: "posing as laptop", Items: []string{"f"}, Size: 1, Token: receiver.Session.ReceiveToken}, &reply); err != nil {
 		t.Fatal(err)
 	}
-	in := receiver.Transfers.Get(reply.ID)
+	in := receiver.Session.Transfers.Get(reply.ID)
 	if v := in.View(); !v.Browser || v.Name != "127.0.0.1" || v.NewDevice {
 		t.Fatalf("offer %+v", v)
 	}
-	receiver.Accept(in, t.TempDir())
-	if devices, _ := receiver.Trust.Devices(); len(devices) != 0 {
+	receiver.Session.Accept(in, t.TempDir())
+	if devices, _ := receiver.Session.Trust.Devices(); len(devices) != 0 {
 		t.Fatalf("remembered %+v", devices)
 	}
 }
@@ -265,13 +255,13 @@ func TestPlainHTTPOffersAreRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = replyError(resp)
+		err = peer.ReplyError(resp)
 		resp.Body.Close()
 		if err == nil || err.Error() != errNeedsHTTPS.Error() {
 			t.Fatalf("host %q: got %v", host, err)
 		}
 	}
-	if n := len(receiver.Transfers.All()); n != 0 {
+	if n := len(receiver.Session.Transfers.All()); n != 0 {
 		t.Fatalf("%d offers shown", n)
 	}
 }
