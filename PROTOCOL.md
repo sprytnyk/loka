@@ -145,13 +145,16 @@ sender to start the upload after acceptance.
 
 File offers always need approval. `items` lists up to 100 top-level
 names for display, and `size` counts file bytes. The upload is one
-uncompressed tar stream of regular files and directories. The sender
-and receiver stop the transfer after about a minute without progress.
+uncompressed tar stream of regular files and directories. It ends with two
+512-byte blocks of zeros. The sender and receiver stop the transfer after
+about a minute without progress.
 
 The receiver unpacks into a temporary `.loka-*` directory inside the
 destination. It rejects unsafe paths and checks the byte count against
-the offer before moving items into place. Moving the staged files keeps
-disk use to one copy. If a name is taken, Loka uses the first free
+the offer before moving items into place. It also checks that the archive
+ends properly and contains at least as many top-level items as the offer
+lists, since empty files and directories add no bytes. Moving the staged
+files keeps disk use to one copy. If a name is taken, Loka uses the first free
 numbered name, such as `report (1).pdf`. Loka removes the temporary
 directory when the upload ends. Interrupted uploads start over with
 a new offer.

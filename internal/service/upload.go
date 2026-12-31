@@ -22,7 +22,7 @@ func Receive(t *transfer.Transfer, body io.Reader, interrupt func()) error {
 		interrupt()
 	})
 	defer stop()
-	names, err := transfer.Receive(t.Context(), body, t.Destination(), t.Size, &t.Done, transfer.LocalName)
+	names, err := transfer.Receive(t.Context(), body, t.Destination(), t.Size, len(t.Items), &t.Done, transfer.LocalName)
 	if err == nil {
 		t.SetSavedItems(names)
 	} else if stalled.Load() {

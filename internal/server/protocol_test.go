@@ -1,9 +1,13 @@
 package server
 
 import (
+	"archive/tar"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -78,5 +82,55 @@ func TestDeclineOnlyWhileWaiting(t *testing.T) {
 		if api(t, s, base, "/api/cancel", body, nil) != http.StatusOK || tr.Context().Err() == nil {
 			t.Fatalf("cancel did not stop %s", status)
 		}
+	}
+}
+
+func TestUploadRequiresCompleteArchive(t *testing.T) {
+	s := newTestServer(t, "receiver")
+	var archive bytes.Buffer
+	tw := tar.NewWriter(&archive)
+	items := []string{"first", "second"}
+	for _, name := range items {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data := archive.Bytes()
+	for _, tc := range []struct {
+		name string
+		body []byte
+		want int
+	}{
+		{"empty body", nil, 400},
+		{"one header", data[:512], 400},
+		{"missing trailer", data[:1024], 400},
+		{"half trailer", data[:1536], 400},
+		{"valid archive missing one item", data[512:], 400},
+		{"both empty files", data, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			tr := transfer.New(transfer.Incoming, "sender", items, 0, transfer.Waiting)
+			tr.Accept(dir)
+			w := httptest.NewRecorder()
+			s.peerUpload(w, httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(tc.body)), tr)
+			files, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != tc.want {
+				t.Fatalf("HTTP %d, saved %d items", w.Code, len(files))
+			}
+			if tc.want == 200 {
+				if tr.Status() != transfer.Complete || len(files) != 2 || files[0].Name() != "first" || files[1].Name() != "second" {
+					t.Fatalf("status %s, files %v", tr.Status(), files)
+				}
+			} else if tr.Status() != transfer.Failed || len(files) != 0 {
+				t.Fatalf("status %s, leftover files %v", tr.Status(), files)
+			}
+		})
 	}
 }

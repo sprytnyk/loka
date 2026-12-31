@@ -18,7 +18,7 @@ import (
 // each top-level item into destination under a name nothing else uses. So
 // nothing that exists is overwritten, and a failed transfer leaves nothing
 // behind. nameFor adapts each name to this system.
-func Receive(ctx context.Context, r io.Reader, destination string, size int64, done *atomic.Int64, nameFor func(string) string) ([]string, error) {
+func Receive(ctx context.Context, r io.Reader, destination string, size int64, minItems int, done *atomic.Int64, nameFor func(string) string) ([]string, error) {
 	staging, err := os.MkdirTemp(destination, ".loka-")
 	if err != nil {
 		return nil, err
@@ -26,13 +26,23 @@ func Receive(ctx context.Context, r io.Reader, destination string, size int64, d
 	defer os.RemoveAll(staging)
 
 	u := unpacker{root: staging, localName: nameFor, staged: map[string]string{}}
-	if err := u.unpack(ctx, tar.NewReader(r), size, done); err != nil {
+	if err := u.unpack(ctx, tar.NewReader(archiveStream{r}), size, minItems, done); err != nil {
 		return nil, err
 	}
 	return publish(u.roots, destination)
 }
 
-func (u *unpacker) unpack(ctx context.Context, tr *tar.Reader, size int64, done *atomic.Int64) error {
+type archiveStream struct{ io.Reader }
+
+func (s archiveStream) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+func (u *unpacker) unpack(ctx context.Context, tr *tar.Reader, size int64, minItems int, done *atomic.Int64) error {
 	var received int64
 	for {
 		hdr, err := tr.Next()
@@ -66,7 +76,7 @@ func (u *unpacker) unpack(ctx context.Context, tr *tar.Reader, size int64, done 
 			return fmt.Errorf("%s: only files and directories can be received", hdr.Name)
 		}
 	}
-	if received != size {
+	if received != size || len(u.roots) < minItems {
 		return errors.New("The transfer ended early")
 	}
 	// A cancel that arrives with the last bytes still wins.

@@ -44,7 +44,7 @@ func receiveTar(t *testing.T, destination string, nameFor func(string) string, i
 	t.Helper()
 	data, size := makeTar(items...)
 	var done atomic.Int64
-	_, err := Receive(context.Background(), bytes.NewReader(data), destination, size, &done, nameFor)
+	_, err := Receive(context.Background(), bytes.NewReader(data), destination, size, 1, &done, nameFor)
 	return err
 }
 
@@ -74,18 +74,18 @@ func TestReceiveRefusesLinksAndWrongSizes(t *testing.T) {
 	tw.WriteHeader(&tar.Header{Name: "link", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"})
 	tw.Close()
 	var done atomic.Int64
-	if _, err := Receive(context.Background(), &buf, destination, 0, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), &buf, destination, 0, 1, &done, identity); err == nil {
 		t.Error("a symbolic link was accepted")
 	}
 
 	data, size := makeTar(tarItem{"file", "abcdef"})
-	if _, err := Receive(context.Background(), bytes.NewReader(data), destination, size-1, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), bytes.NewReader(data), destination, size-1, 1, &done, identity); err == nil {
 		t.Error("more data than offered was accepted")
 	}
-	if _, err := Receive(context.Background(), bytes.NewReader(data), destination, size+1, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), bytes.NewReader(data), destination, size+1, 1, &done, identity); err == nil {
 		t.Error("less data than offered was accepted")
 	}
-	if _, err := Receive(context.Background(), bytes.NewReader(data[:515]), destination, size, &done, identity); err == nil {
+	if _, err := Receive(context.Background(), bytes.NewReader(data[:515]), destination, size, 1, &done, identity); err == nil {
 		t.Error("a cut-off stream was accepted")
 	}
 	if entries, _ := os.ReadDir(destination); len(entries) != 0 {
@@ -278,7 +278,7 @@ func TestReceiveStopsWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var done atomic.Int64
-	_, err := Receive(ctx, bytes.NewReader(data), destination, size, &done, identity)
+	_, err := Receive(ctx, bytes.NewReader(data), destination, size, 1, &done, identity)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
@@ -321,7 +321,7 @@ func TestReceiveMovesNothingWhenCancelledAtTheEnd(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var done atomic.Int64
-	_, err := Receive(ctx, cancelAtEnd{bytes.NewReader(data), cancel}, destination, size, &done, identity)
+	_, err := Receive(ctx, cancelAtEnd{bytes.NewReader(data), cancel}, destination, size, 1, &done, identity)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v", err)
 	}
@@ -646,7 +646,7 @@ func TestSendingTwoItemsWithTheSameLongName(t *testing.T) {
 	if err := WriteTar(context.Background(), &buf, entries, &done); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Receive(context.Background(), &buf, destination, size, &done, identity); err != nil {
+	if _, err := Receive(context.Background(), &buf, destination, size, len(items), &done, identity); err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []string{"1", "2"} {
@@ -682,7 +682,7 @@ func TestReceiveReportsSavedNamesInStreamOrder(t *testing.T) {
 	treetest.Write(t, destination, map[string]string{"z.txt": "old", "dir/": ""})
 	data, size := makeTar(tarItem{"z.txt", "new"}, tarItem{"dir/a", "a"}, tarItem{"dir/b", "b"}, tarItem{"x", "last"})
 	var done atomic.Int64
-	names, err := Receive(t.Context(), bytes.NewReader(data), destination, size, &done, identity)
+	names, err := Receive(t.Context(), bytes.NewReader(data), destination, size, 3, &done, identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -693,5 +693,18 @@ func TestReceiveReportsSavedNamesInStreamOrder(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(destination, path)); err != nil || string(got) != want {
 			t.Errorf("%s: got %q, %v", path, got, err)
 		}
+	}
+}
+
+func TestReceiveMoreItemsThanTheOfferCanList(t *testing.T) {
+	items := make([]tarItem, MaxOfferItems+1)
+	for i := range items {
+		items[i] = tarItem{fmt.Sprintf("file-%d", i), ""}
+	}
+	data, size := makeTar(items...)
+	var done atomic.Int64
+	names, err := Receive(t.Context(), bytes.NewReader(data), t.TempDir(), size, MaxOfferItems, &done, identity)
+	if err != nil || len(names) != len(items) {
+		t.Fatalf("saved %d of %d items: %v", len(names), len(items), err)
 	}
 }
