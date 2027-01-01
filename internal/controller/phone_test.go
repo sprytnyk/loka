@@ -60,6 +60,7 @@ func TestPhoneTextAppearsInTerminal(t *testing.T) {
 // TestReceiveStopsAfterAccepting stops loka receive after it accepted an
 // offer whose sender never starts uploading.
 func TestReceiveStopsAfterAccepting(t *testing.T) {
+	t.Parallel()
 	app := testCLI(t)
 	stdin, answer := io.Pipe()
 	defer answer.Close()
@@ -88,6 +89,7 @@ func TestReceiveStopsAfterAccepting(t *testing.T) {
 }
 
 func TestReceiveStreamsPhoneUpload(t *testing.T) {
+	t.Parallel()
 	app := testCLI(t)
 	destination := t.TempDir()
 	received, stop, code := app.runLoka(t, strings.NewReader(destination+"\n"), "receive", "--port", "0")
@@ -152,6 +154,7 @@ func TestReceiveStreamsPhoneUpload(t *testing.T) {
 // loka send offers a directory. The receiver asks about it and saves it
 // before the upload ends, then saves the upload too.
 func TestReceiveTakesOfferDuringUpload(t *testing.T) {
+	t.Parallel()
 	app := testCLI(t)
 	stdin, answer := io.Pipe()
 	defer answer.Close()

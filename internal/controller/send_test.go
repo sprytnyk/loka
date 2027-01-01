@@ -38,6 +38,7 @@ func TestChoosePeer(t *testing.T) {
 // TestSendAndReceiveCommands sends a directory from loka send to loka
 // receive, answering the receiver's prompt the way a person would.
 func TestSendAndReceiveCommands(t *testing.T) {
+	t.Parallel()
 	app := testCLI(t)
 	stdin, answer := io.Pipe()
 	defer answer.Close()

@@ -115,6 +115,7 @@ func TestTextFromRememberedLokaNeedsNoAnswer(t *testing.T) {
 }
 
 func TestTextWithOneSidedTrustWaitsForAccept(t *testing.T) {
+	t.Parallel()
 	for _, side := range []string{"sender", "receiver"} {
 		t.Run(side+" remembers", func(t *testing.T) {
 			receiver, base := startServer(t)
@@ -150,6 +151,7 @@ func TestTextWithOneSidedTrustWaitsForAccept(t *testing.T) {
 // accepted, with its pairing code, before its text shows, and that
 // accepting needs no destination.
 func TestTextFromNewLokaWaitsForAccept(t *testing.T) {
+	t.Parallel()
 	receiver, base := startServer(t)
 	out := sendText(t, openTrust(t), base, "hello")
 	in := waitForIncoming(t, receiver)
@@ -175,6 +177,7 @@ func TestTextFromNewLokaWaitsForAccept(t *testing.T) {
 // TestTextBetweenPages sends text from one page to another, through the
 // API the page uses.
 func TestTextBetweenPages(t *testing.T) {
+	t.Parallel()
 	sender, senderURL := startServer(t)
 	receiver, receiverURL := startServer(t)
 	host, port := hostPort(t, receiverURL)
@@ -258,6 +261,7 @@ func TestCancelTextAtEndOfUpload(t *testing.T) {
 // TestTextLimits checks text past the limit, empty text and text that
 // names items are refused.
 func TestTextLimits(t *testing.T) {
+	t.Parallel()
 	s, base := startServer(t)
 	long := strings.Repeat("a", transfer.MaxText+1)
 	for _, path := range []string{"/api/send", "/api/share"} {

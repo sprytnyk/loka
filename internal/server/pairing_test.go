@@ -62,6 +62,7 @@ func oneFile(t *testing.T) string {
 // TestBothSidesShowTheSameCode sends between two Lokas and checks that the
 // offer waits for an answer only once both sides show one code.
 func TestBothSidesShowTheSameCode(t *testing.T) {
+	t.Parallel()
 	receiver, host, port, _ := startRecorded(t)
 	out := sendFrom(t, openTrust(t), []string{oneFile(t)}, host, port)
 	in := waitForIncomingStatus(t, receiver, transfer.Waiting)

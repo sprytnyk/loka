@@ -225,6 +225,7 @@ func TestAcceptedFilesExpireWithoutUpload(t *testing.T) {
 // TestSenderLearnsNobodyAnswered sends to a Loka where nobody answers, and
 // checks the sender says so rather than that the offer was declined.
 func TestSenderLearnsNobodyAnswered(t *testing.T) {
+	t.Parallel()
 	receiver := newTestServer(t, "receiver")
 	receiver.Session.AnswerTimeout = 100 * time.Millisecond
 	host, port := hostPort(t, serve(t, receiver, nil))

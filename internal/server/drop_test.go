@@ -97,6 +97,7 @@ func (u unlessGone) Write(b []byte) (int, error) {
 // sent, with no cancel from either side, and checks both sides fail and
 // nothing is left in the destination.
 func TestDroppedConnectionEndsBothSides(t *testing.T) {
+	t.Parallel()
 	receiver, host, port, _ := startRecorded(t)
 	cutHost, cutPort := cutAfter(t, net.JoinHostPort(host, strconv.Itoa(port)), 256<<10, false)
 	source := t.TempDir()
@@ -127,6 +128,7 @@ func TestDroppedConnectionEndsBothSides(t *testing.T) {
 // sent, with nothing to tell either side, and checks both give up once no
 // bytes move.
 func TestSilentConnectionEndsBothSides(t *testing.T) {
+	t.Parallel()
 	receiver, host, port, _ := startRecorded(t)
 	cutHost, cutPort := cutAfter(t, net.JoinHostPort(host, strconv.Itoa(port)), 256<<10, true)
 	source := t.TempDir()

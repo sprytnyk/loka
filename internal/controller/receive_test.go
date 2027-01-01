@@ -98,6 +98,7 @@ func startReceiveLoop(t *testing.T) (*service.Session, io.Writer, *output, func(
 // transfer still runs. Progress pauses while the prompt is open, and two
 // running transfers print a line as each starts and ends.
 func TestReceiveAsksWhileReceiving(t *testing.T) {
+	t.Parallel()
 	s, answer, out, quit := startReceiveLoop(t)
 	dir := t.TempDir()
 
@@ -143,6 +144,7 @@ func TestReceiveAsksWhileReceiving(t *testing.T) {
 // text while an offer waits for an answer. Both show at once, above the
 // offer, which shows again.
 func TestReceiveShowsNewsAbovePrompt(t *testing.T) {
+	t.Parallel()
 	s, answer, out, quit := startReceiveLoop(t)
 
 	first := transfer.New(transfer.Incoming, "laptop", []string{"first"}, 100, transfer.Waiting)
@@ -175,6 +177,7 @@ func TestReceiveShowsNewsAbovePrompt(t *testing.T) {
 // TestReceiveStopsTransfersOnQuit stops an accepted transfer when Loka
 // quits, as Ctrl+C does.
 func TestReceiveStopsTransfersOnQuit(t *testing.T) {
+	t.Parallel()
 	s, answer, out, quit := startReceiveLoop(t)
 
 	tr := transfer.New(transfer.Incoming, "laptop", []string{"file"}, 100, transfer.Waiting)
@@ -241,6 +244,7 @@ func TestTextAnswers(t *testing.T) {
 }
 
 func TestBrowserAcceptAdvancesTerminal(t *testing.T) {
+	t.Parallel()
 	s, answer, out, quit := startReceiveLoop(t)
 	defer quit()
 	first := transfer.New(transfer.Incoming, "one", []string{"first"}, 1, transfer.Waiting)

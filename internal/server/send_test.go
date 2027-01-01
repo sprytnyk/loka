@@ -45,6 +45,7 @@ func startSending(t *testing.T, from string, paths []string, host string, port i
 // server to another over loopback, through the same API the page uses, and
 // compares the checksums of every file on both sides.
 func TestSendBetweenTwoServers(t *testing.T) {
+	t.Parallel()
 	sender, senderURL := startServer(t)
 	receiver, receiverURL := startServer(t)
 	root := t.TempDir()
@@ -109,6 +110,7 @@ func TestSendBetweenTwoServers(t *testing.T) {
 }
 
 func TestSeveralIncomingAtOnce(t *testing.T) {
+	t.Parallel()
 	receiver, receiverURL := startServer(t)
 	host, port := hostPort(t, receiverURL)
 	root := t.TempDir()
@@ -151,6 +153,7 @@ func TestSeveralIncomingAtOnce(t *testing.T) {
 }
 
 func TestDeclineEndsBothSides(t *testing.T) {
+	t.Parallel()
 	receiver, receiverURL := startServer(t)
 	host, port := hostPort(t, receiverURL)
 	root := t.TempDir()
@@ -322,6 +325,7 @@ func TestReceiverCancelReachesALiveSender(t *testing.T) {
 // TestReceiverCancelDuringUpload stalls the stream halfway, cancels on the
 // receiving side, and checks that nothing is left in the destination.
 func TestReceiverCancelDuringUpload(t *testing.T) {
+	t.Parallel()
 	receiver, base := startServer(t)
 	destination := t.TempDir()
 	in, pw, answer := stalledUpload(t, receiver, base, destination)
@@ -339,6 +343,7 @@ func TestReceiverCancelDuringUpload(t *testing.T) {
 }
 
 func TestShutdownDuringUpload(t *testing.T) {
+	t.Parallel()
 	s := newTestServer(t, "receiver")
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

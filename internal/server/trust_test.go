@@ -84,6 +84,7 @@ func sendFrom(t *testing.T, store *trust.Store, paths []string, host string, por
 // wire in the clear, that the first transfer marks the sender as new, and
 // that both sides remember each other once it is accepted.
 func TestTransfersBetweenLokasAreEncrypted(t *testing.T) {
+	t.Parallel()
 	receiver, host, port, rec := startRecorded(t)
 	sender := openTrust(t)
 	source, destination := t.TempDir(), t.TempDir()
@@ -195,6 +196,7 @@ func TestSenderRefusesAReceiverWithANewCertificate(t *testing.T) {
 // from the list, has a device with another identity answer at its address,
 // and checks the sender refuses before offering anything.
 func TestSenderRefusesAnotherDeviceThanPicked(t *testing.T) {
+	t.Parallel()
 	picked := openTrust(t)
 	other, host, port, _ := startRecorded(t)
 	sender := openTrust(t)

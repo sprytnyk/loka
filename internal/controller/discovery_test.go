@@ -18,6 +18,7 @@ import (
 )
 
 func TestSendToNumberedDevicePrintsItsShortcut(t *testing.T) {
+	t.Parallel()
 	receiver := testCLI(t)
 	store, err := receiver.open()
 	if err != nil {
