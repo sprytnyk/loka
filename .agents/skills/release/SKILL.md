@@ -197,16 +197,34 @@ key. Never replace an invalid signature.
 
 ## Write the release notes
 
-Use `git log PREVIOUS_TAG.."$commit"` to cover all changes since the last
-stable release, including changes from failed releases. Check existing
-notes against this history. Keep the user's edits. Create
-`dist/vX.Y.Z/RELEASE_NOTES.md` only if missing.
+Review `git log PREVIOUS_TAG.."$commit"`, including changes from failed releases.
+For a first release, use the full history. Check existing notes against
+that history and keep the user's edits. Create `dist/vX.Y.Z/RELEASE_NOTES.md`
+only if missing.
 
-Start with breaking changes and required actions. Cover features, fixes,
-removals and other changes users will see. Include both tags in the
-[full changelog](https://github.com/sprytnyk/loka/compare/PREVIOUS_TAG...vX.Y.Z).
-Mention any Go version change and include the
-[download verification command](../../../README.md#install).
+Use `### Breaking changes`, `### Added`, `### Fixed` and `### Changed` in
+that order. Skip empty sections. Lead with any required action. Write one
+short bullet per change users will notice. Skip introductions, internal
+work and routine dependency updates. Keep installation steps in the README.
+
+Mention any change to the required Go version.
+
+End with this Markdown. Use the actual tags.
+For a first release, omit the full changelog link.
+
+````md
+### Verify a download
+
+Put `SHA256SUMS` and `SHA256SUMS.asc` in the same directory as the archive.
+With the signing key in your GnuPG keyring, run this command there using
+GNU `sha256sum`.
+
+```sh
+gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --ignore-missing -c SHA256SUMS
+```
+
+[Full changelog from PREVIOUS_TAG to vX.Y.Z](https://github.com/sprytnyk/loka/compare/PREVIOUS_TAG...vX.Y.Z)
+````
 
 ## Publish on GitHub
 

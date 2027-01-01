@@ -37,11 +37,9 @@ On a phone, all you need is a browser.
 
 ## Install
 
-[Download Loka](https://github.com/sprytnyk/loka/releases/latest) and unpack
-the archive. Double-click `loka.exe` on Windows or run `./loka` on Linux or
-macOS. Loka opens in your browser.
-
-With Go, run `go install github.com/sprytnyk/loka@latest`.
+[Download Loka](https://github.com/sprytnyk/loka/releases/latest) for your
+system. On macOS, choose `darwin_arm64` for Apple silicon or `darwin_amd64`
+for Intel.
 
 <details>
 <summary>Verify a download</summary>
@@ -55,6 +53,11 @@ gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --ignore-missing -c SHA256SU
 ```
 
 </details>
+
+Unpack the archive. Double-click `loka.exe` on Windows or run `./loka` on
+Linux or macOS. Loka opens in your browser.
+
+With Go, run `go install github.com/sprytnyk/loka@latest`.
 
 ## Send and receive
 
