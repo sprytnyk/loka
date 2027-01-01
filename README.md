@@ -105,9 +105,52 @@ in your phone's settings with the one under **?** on the computer.
 After installing the certificate, select **The phone has Loka's certificate**
 in the QR code window to open HTTPS directly.
 
-## Development
+## Develop
 
-`make build` writes `dist/loka`. Run `make check` for lint and race tests
-with [golangci-lint v2](https://golangci-lint.run/docs/welcome/install/).
-See the [Makefile](Makefile) for other commands and [PROTOCOL.md](PROTOCOL.md)
-for discovery, pairing and encryption.
+### Where to make a change
+
+| Task | Start in `internal/` |
+| --- | --- |
+| Add a command or flag | `controller/cli.go`, `controller/options.go`, `controller/help.go` |
+| Change terminal prompts | `controller/prompt.go`, `controller/receive.go` |
+| Change the browser UI or its API | `server/index.html`, `server/api.go` |
+| Handle phone uploads and download links | `server/incoming.go`, `server/share.go` |
+| Find devices and retry saved addresses | `network/search.go`, `service/targets.go` |
+| Change pairing, approvals or offer limits | `service/inbox.go`, `service/limits.go` |
+| Save and verify remembered devices | `repository/devices.go`, `trust/devices.go` |
+| Track progress and cancellation | `service/session.go`, `transfer/transfer.go` |
+| Save incoming files and handle duplicate names | `transfer/receive.go`, `transfer/publish.go` |
+
+The terminal and browser share one `service.Session`. Both answer the same
+offer through `Session.Accept` or `Transfer.Decline`. Only the first answer
+counts. If you accept in the browser, the terminal stops waiting for an answer.
+
+### Check a change
+
+```sh
+make check
+```
+
+This runs [golangci-lint v2](https://golangci-lint.run/docs/welcome/install/)
+and `go test -race ./...`.
+
+When changing [peer messages](internal/peer/messages.go), check the
+[browser code](internal/server/index.html) and [PROTOCOL.md](PROTOCOL.md).
+[TestPhoneProtocol](internal/server/protocol_test.go) sends JSON without
+using the Go client.
+
+[TestShutdownDuringUpload](internal/server/send_test.go) stops Loka during
+a stalled upload and checks that it cleans up the destination.
+[TestDeviceFileCompatibility](internal/repository/devices_test.go) opens
+an existing device list and checks what Loka writes back.
+
+### Other commands
+
+| Command | What it does |
+| --- | --- |
+| `make run` | Run Loka from source. |
+| `make build` | Build `dist/loka`. |
+| `make format` | Format Go files. |
+| `make test-large` | Test a large transfer. Needs over 8 GiB of temporary disk space. |
+
+See the [Makefile](Makefile) for all commands.
