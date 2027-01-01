@@ -34,7 +34,7 @@ func send(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, fr
 	}
 	reply, err := client.Offer(t.Context(), offer)
 	if err != nil {
-		if t.Kind == transfer.Text && err.Error() == peer.ErrInvalidOffer.Error() {
+		if t.Kind == transfer.Text && peer.InvalidOffer(err) {
 			return ErrOldReceiver
 		}
 		if peer.OffersUnavailable(err) {

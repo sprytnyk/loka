@@ -60,6 +60,11 @@ func OffersUnavailable(err error) bool {
 	return ok && (status.code == http.StatusNotFound || status.code == http.StatusMethodNotAllowed)
 }
 
+func InvalidOffer(err error) bool {
+	status, ok := errors.AsType[*statusError](err)
+	return ok && status.code == http.StatusBadRequest && status.text == ErrInvalidOffer.Error()
+}
+
 func (c *Client) Reveal(ctx context.Context, offer OfferReply, reveal RevealRequest) error {
 	return Call(ctx, c.http, http.MethodPost, c.base+"reveal/"+offer.ID, offer.Secret, reveal, nil)
 }

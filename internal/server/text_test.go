@@ -336,18 +336,26 @@ func TestUnreadTextTakesAnOfferPlace(t *testing.T) {
 // TestOldReceiverRefusesText checks the sender explains what a Loka from
 // before text answers.
 func TestOldReceiverRefusesText(t *testing.T) {
-	receiver := newTestServer(t, "receiver")
-	base := serve(t, receiver, func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/peer/offer" {
-				writeError(w, http.StatusBadRequest, peer.ErrInvalidOffer)
-				return
-			}
-			h.ServeHTTP(w, r)
+	for _, tc := range []struct {
+		status int
+		want   error
+	}{
+		{http.StatusBadRequest, service.ErrOldReceiver},
+		{http.StatusServiceUnavailable, peer.ErrInvalidOffer},
+	} {
+		receiver := newTestServer(t, "receiver")
+		base := serve(t, receiver, func(h http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/peer/offer" {
+					writeError(w, tc.status, peer.ErrInvalidOffer)
+					return
+				}
+				h.ServeHTTP(w, r)
+			})
 		})
-	})
-	out := sendText(t, openTrust(t), base, "hello")
-	if v := waitForEnd(t, out); v.Status != transfer.Failed || v.Error != service.ErrOldReceiver.Error() {
-		t.Fatalf("sender ended %+v", v)
+		out := sendText(t, openTrust(t), base, "hello")
+		if v := waitForEnd(t, out); v.Status != transfer.Failed || v.Error != tc.want.Error() {
+			t.Errorf("HTTP %d: sender ended %+v", tc.status, v)
+		}
 	}
 }
