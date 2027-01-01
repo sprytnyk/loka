@@ -79,23 +79,14 @@ func peerCancel(w http.ResponseWriter, _ *http.Request, t *transfer.Transfer) {
 	writeOK(w)
 }
 
-func (s *Server) beginUpload(t *transfer.Transfer) bool {
-	s.uploadMu.Lock()
-	defer s.uploadMu.Unlock()
-	if s.stopping || !t.Move(transfer.Receiving, transfer.Accepted) {
-		return false
-	}
-	s.uploads.Add(1)
-	return true
-}
-
 func (s *Server) peerUpload(w http.ResponseWriter, r *http.Request, t *transfer.Transfer) {
 	w.Header().Set("Connection", "close")
-	if !s.beginUpload(t) {
+	done := s.Session.BeginUpload(t)
+	if done == nil {
 		writeError(w, http.StatusConflict, errors.New("The transfer is not accepted"))
 		return
 	}
-	defer s.uploads.Done()
+	defer done()
 	network.Prove(r.Context())
 	rc := http.NewResponseController(w)
 	if t.Kind == transfer.Text {

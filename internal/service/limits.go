@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -52,6 +53,9 @@ func fromUnknown(t *transfer.Transfer) bool {
 func (s *Session) admit(t *transfer.Transfer) (*transfer.Transfer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stopped {
+		return nil, context.Canceled
+	}
 	waiting, unknown := 0, 0
 	for _, other := range s.Transfers.All() {
 		if !waitsHere(other) {

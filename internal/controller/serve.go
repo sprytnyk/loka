@@ -47,7 +47,6 @@ func (c Controller) serve(ctx context.Context, o options, stdout io.Writer) erro
 	if err != nil {
 		return err
 	}
-	defer s.Close()
 	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
 	fmt.Fprintf(stdout, "Loka %s is running at %s (Ctrl+C to stop)\n", c.version, url)
 	if !o.noBrowser {
@@ -64,7 +63,6 @@ func (c Controller) receive(ctx context.Context, o options, stdin io.Reader, std
 	if err != nil {
 		return err
 	}
-	defer s.Close()
 	served := make(chan error, 1)
 	go func() { served <- s.Serve(ctx, ln) }()
 	fmt.Fprintln(stdout, deviceLabel(name, s.Session.Trust))

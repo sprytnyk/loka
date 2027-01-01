@@ -32,7 +32,10 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	s.Session.Transfers.Add(t)
+	if err := s.Session.AddLink(t); err != nil {
+		writeError(w, http.StatusServiceUnavailable, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"id": t.ID, "token": t.Token})
 }
 

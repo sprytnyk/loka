@@ -59,6 +59,7 @@ func send(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, fr
 	defer stop()
 
 	if !t.Pair(trust.Code(store.Fingerprint(), device.Fingerprint, nonce, reply.Nonce)) {
+		tellReceiver()
 		return context.Canceled
 	}
 	reveal := peer.RevealRequest{Nonce: nonce, ReceiverKnown: t.Kind == transfer.Text && !newReceiver}
@@ -74,6 +75,7 @@ func send(t *transfer.Transfer, entries []transfer.Entry, store *trust.Store, fr
 	// counts as new next time.
 	store.Remember(device)
 	if !t.Move(transfer.Sending, transfer.Waiting) {
+		tellReceiver()
 		return context.Canceled
 	}
 	return streamUpload(uploadCtx, stopUpload, client, reply, t, entries)

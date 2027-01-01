@@ -351,12 +351,39 @@ func TestShutdownDuringUpload(t *testing.T) {
 	destination := t.TempDir()
 	_, pw, _ := stalledUpload(t, s, "http://"+ln.Addr().String(), destination)
 	defer pw.Close()
+	link := addLink(t, s, t.TempDir())
+	other, base := startServer(t)
+	host, port := hostPort(t, base)
+	out, err := s.Session.Send(nil, "hello", network.Peer{Host: host, Port: port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := waitForIncomingStatus(t, other, transfer.Waiting)
 	cancel()
 	if err := <-served; err != nil {
 		t.Fatal(err)
 	}
+	if link.Status() != transfer.Stopped || out.Status() != transfer.Cancelled || in.Status() != transfer.Cancelled {
+		t.Errorf("after shutdown: link %s, sender %s, receiver %s", link.Status(), out.Status(), in.Status())
+	}
 	if entries, err := os.ReadDir(destination); err != nil || len(entries) != 0 {
 		t.Fatalf("shutdown left %v behind: %v", entries, err)
+	}
+}
+
+func TestClosedSessionRejectsNewTransfers(t *testing.T) {
+	s := newTestServer(t, "receiver")
+	s.Close()
+	link := transfer.NewTextLink("hello")
+	if err := s.Session.AddLink(link); err == nil || link.Status() != transfer.Stopped {
+		t.Fatal("a late link stayed active")
+	}
+	if _, err := s.Session.Send(nil, "hello", network.Peer{Host: "127.0.0.1"}); err == nil {
+		t.Fatal("a late send started")
+	}
+	offer := peer.Offer{Token: s.Session.ReceiveToken, Kind: transfer.Text, Size: 5}
+	if _, err := s.Session.Offer(offer, "phone", nil); err == nil {
+		t.Fatal("a late offer was admitted")
 	}
 }
 

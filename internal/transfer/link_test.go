@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/sprytnyk/loka/internal/treetest"
 )
@@ -31,9 +30,7 @@ func TestLinkLetsGoOfItsItemsWhenStopped(t *testing.T) {
 		t.Fatalf("link holds %d files, want 2", held)
 	}
 	link.Stop()
-	for deadline := time.Now().Add(time.Second); openFiles(t) != before; time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("still holding %d files after Stop", openFiles(t)-before)
-		}
+	if held := openFiles(t) - before; held != 0 {
+		t.Fatalf("still holding %d files after Stop", held)
 	}
 }

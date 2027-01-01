@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/sprytnyk/loka/internal/desktop"
@@ -26,10 +25,6 @@ type Server struct {
 	Session      *service.Session
 	OnlyLinks    bool
 	Devices      *network.Discovery
-
-	uploadMu sync.Mutex
-	stopping bool
-	uploads  sync.WaitGroup
 }
 
 func New(version string, session *service.Session) *Server {
@@ -43,6 +38,8 @@ func New(version string, session *service.Session) *Server {
 }
 
 func (s *Server) Close() {
+	s.Session.Stop()
+	s.Session.Wait()
 	s.drops.Close()
 }
 
@@ -61,19 +58,11 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	stopped := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		defer close(stopped)
-		s.uploadMu.Lock()
-		s.stopping = true
-		s.uploadMu.Unlock()
-		for _, t := range s.Session.Transfers.All() {
-			if t.Direction == transfer.Incoming {
-				t.Stop()
-			}
-		}
+		s.Session.Stop()
 		shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdown)
 		srv.Close()
-		s.uploads.Wait()
 	})
 	ended := make(chan error, len(listeners))
 	for _, l := range listeners {
@@ -89,6 +78,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if !stop() {
 		<-stopped
 	}
+	s.Close()
 	return first
 }
 

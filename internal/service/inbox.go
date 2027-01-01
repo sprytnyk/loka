@@ -89,6 +89,9 @@ func (s *Session) refuseChanged(t *transfer.Transfer, known trust.Device) {
 	refusal := &trust.ChangedError{Device: known}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.stopped {
+		return
+	}
 	for _, other := range s.Transfers.All() {
 		if other.Direction != transfer.Incoming || other.DeviceID != known.ID {
 			continue

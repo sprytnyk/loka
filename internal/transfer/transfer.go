@@ -75,6 +75,7 @@ type Transfer struct {
 	Nonce      string
 	Token      string       // the download link token, only for links
 	shared     []sharedItem // what a link serves, only for links
+	held       *holder
 
 	StallTimeout time.Duration
 	Done         atomic.Int64 // bytes of file content moved so far
@@ -180,6 +181,9 @@ func (t *Transfer) Stop() {
 		t.status = Cancelled
 	case Shared:
 		t.status = Stopped
+		if t.held != nil {
+			t.held.release()
+		}
 	}
 	t.dropSentText()
 }

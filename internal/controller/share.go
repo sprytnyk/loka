@@ -29,7 +29,12 @@ func (c Controller) share(ctx context.Context, o options, stdout io.Writer) erro
 	if err != nil {
 		return err
 	}
+	defer link.Stop()
 	store, err := c.open()
+	if err != nil {
+		return err
+	}
+	pin, err := store.BrowserKeyPin()
 	if err != nil {
 		return err
 	}
@@ -42,10 +47,6 @@ func (c Controller) share(ctx context.Context, o options, stdout io.Writer) erro
 	s.Session.Transfers.Add(link)
 	fmt.Fprintln(stdout, "Open this on a phone or in a browser:")
 	printLinks(stdout, store, addresses, port, "/#d="+link.Token)
-	pin, err := store.BrowserKeyPin()
-	if err != nil {
-		return err
-	}
 	fmt.Fprintln(stdout, "With curl:")
 	for _, address := range addresses {
 		fmt.Fprintf(stdout, "curl -kOJ --pinnedpubkey %s %s\n", pin, hostURL("https", address, port, "/download/"+link.Token))

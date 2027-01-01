@@ -50,7 +50,7 @@ func NewLink(paths []string) (*Transfer, error) {
 	t.Token = RandomToken(24)
 	t.shared = shared
 	// Keep the shared items open until the link stops.
-	context.AfterFunc(t.Context(), h.release)
+	t.held = h
 	return t, nil
 }
 
