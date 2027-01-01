@@ -25,7 +25,7 @@ func TestOpeningNeverWaitsOnANamedPipe(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		h := newHolder()
+		h := newHolder(openFileLimit())
 		defer h.release()
 		_, err := h.open(path, seen)
 		done <- err

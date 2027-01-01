@@ -421,7 +421,7 @@ func TestHoldingRecordsTheHeldFile(t *testing.T) {
 	if !reused {
 		t.Skip("the filesystem did not reuse the identity")
 	}
-	h := newHolder()
+	h := newHolder(openFileLimit())
 	defer h.release()
 	info, err := h.open(path, seen)
 	if err != nil {
@@ -440,9 +440,8 @@ func TestLinksShareOneBudget(t *testing.T) {
 	}
 	root := t.TempDir()
 	treetest.Write(t, root, map[string]string{"a": "1", "b": "2", "c": "3"})
-	defer func(limit func() int) { openFileLimit = limit }(openFileLimit)
-	hold := func(names ...string) (*holder, error) {
-		h := newHolder()
+	hold := func(limit int, names ...string) (*holder, error) {
+		h := newHolder(limit)
 		for _, name := range names {
 			path := filepath.Join(root, name)
 			info, err := lstat(path)
@@ -457,23 +456,21 @@ func TestLinksShareOneBudget(t *testing.T) {
 		return h, nil
 	}
 
-	openFileLimit = func() int { return 256 }
-	h, err := hold("a")
+	h, err := hold(256, "a")
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.release()
 
-	openFileLimit = func() int { return 4 } // room for 3
-	first, err := hold("a", "b", "c")
+	first, err := hold(4, "a", "b", "c")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hold("a"); err == nil || !strings.Contains(err.Error(), "only 3 items") {
+	if _, err := hold(4, "a"); err == nil || !strings.Contains(err.Error(), "only 3 items") {
 		t.Fatalf("got %v", err)
 	}
 	first.release()
-	second, err := hold("a", "b", "c")
+	second, err := hold(4, "a", "b", "c")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -483,9 +480,6 @@ func TestLinksShareOneBudget(t *testing.T) {
 	}
 }
 
-// TestSendingADirectoryKeepsNoFilesOpen sends a directory of more files than the
-// open file limit allows, which works because nothing is held open while
-// the transfer waits.
 func TestSendingADirectoryKeepsNoFilesOpen(t *testing.T) {
 	root := t.TempDir()
 	tree := map[string]string{}
@@ -493,12 +487,12 @@ func TestSendingADirectoryKeepsNoFilesOpen(t *testing.T) {
 		tree[fmt.Sprintf("dir/%d", i)] = fmt.Sprint(i)
 	}
 	treetest.Write(t, root, tree)
-	defer func(limit func() int) { openFileLimit = limit }(openFileLimit)
-	openFileLimit = func() int { return 4 }
-
 	entries, _, _, err := Collect([]string{filepath.Join(root, "dir")})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n := heldFiles.Load(); n != 0 {
+		t.Fatalf("%d files held before sending", n)
 	}
 	var done atomic.Int64
 	if err := WriteTar(context.Background(), io.Discard, entries, &done); err != nil {

@@ -6,4 +6,4 @@ import "math"
 
 const holdsFiles = false
 
-var openFileLimit = func() int { return math.MaxInt32 }
+func openFileLimit() int { return math.MaxInt32 }

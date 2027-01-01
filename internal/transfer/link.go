@@ -32,7 +32,7 @@ func NewLink(paths []string) (*Transfer, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := newHolder()
+	h := newHolder(openFileLimit())
 	var shared []sharedItem
 	for _, p := range paths {
 		p = filepath.Clean(p)

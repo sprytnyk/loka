@@ -23,8 +23,7 @@ type holder struct {
 // budget.
 var heldFiles atomic.Int64
 
-func newHolder() *holder {
-	limit := openFileLimit()
+func newHolder(limit int) *holder {
 	// Leave a quarter of the limit, at most 256, for everything else.
 	return &holder{budget: limit - min(limit/4, 256)}
 }
